@@ -86,7 +86,7 @@ function compressImage(file) {
 
 // ---------- backend: Firebase ----------
 const FB = 'https://www.gstatic.com/firebasejs/10.12.2/';
-const emailFor = u => `${u.toLowerCase()}@jinglejog.app`; // never emailed; just lets Firebase use usernames
+const emailFor = u => `${u.toLowerCase().replace(/ /g, '_')}@jinglejog.app`; // never emailed; just lets Firebase use usernames
 
 async function firebaseBackend(cfg) {
   const [{ initializeApp }, A, F] = await Promise.all([
@@ -97,8 +97,8 @@ async function firebaseBackend(cfg) {
   const getProfile = async uid => { const s = await F.getDoc(F.doc(db, 'users', uid)); return s.exists() ? { uid, ...s.data() } : null; };
   const nice = e => {
     const c = (e && e.code) || '';
-    if (c.includes('email-already-in-use')) return 'That username is taken.';
-    if (c.includes('invalid-credential') || c.includes('wrong-password') || c.includes('user-not-found')) return 'Wrong username or password.';
+    if (c.includes('email-already-in-use')) return 'That name is taken. Try adding an initial.';
+    if (c.includes('invalid-credential') || c.includes('wrong-password') || c.includes('user-not-found')) return 'Wrong name or password.';
     if (c.includes('weak-password')) return 'Password needs at least 6 characters.';
     if (c.includes('too-many-requests')) return 'Too many tries. Wait a minute and try again.';
     if (c.includes('network')) return 'No connection. Check your internet.';
@@ -130,13 +130,15 @@ async function firebaseBackend(cfg) {
     },
     signOut: () => A.signOut(auth),
     setPlan: (uid, plan) => F.updateDoc(F.doc(db, 'users', uid), { plan }),
-    subscribe(cb) {
-      const data = { users: [], runs: [], comments: [] };
+    subscribe(cb, uid) {
+      const data = { users: [], runs: [], comments: [], friendships: [], kudos: [] };
       const map = s => s.docs.map(d => ({ id: d.id, ...d.data() }));
       const offs = [
+        F.onSnapshot(F.query(F.collection(db, 'friendships'), F.where('users', 'array-contains', uid)), s => { data.friendships = map(s); cb({ ...data }); }),
         F.onSnapshot(F.collection(db, 'users'), s => { data.users = map(s).map(u => ({ ...u, uid: u.id })); cb({ ...data }); }),
         F.onSnapshot(F.collection(db, 'runs'), s => { data.runs = map(s); cb({ ...data }); }),
-        F.onSnapshot(F.collection(db, 'comments'), s => { data.comments = map(s); cb({ ...data }); })
+        F.onSnapshot(F.collection(db, 'comments'), s => { data.comments = map(s); cb({ ...data }); }),
+        F.onSnapshot(F.collection(db, 'kudos'), s => { data.kudos = map(s); cb({ ...data }); })
       ];
       return () => offs.forEach(f => f());
     },
@@ -154,7 +156,15 @@ async function firebaseBackend(cfg) {
       await F.deleteDoc(F.doc(db, 'runs', id));
     },
     async getPhoto(id) { const s = await F.getDoc(F.doc(db, 'photos', id)); return s.exists() ? s.data().data : null; },
-    addComment: (runId, c) => F.addDoc(F.collection(db, 'comments'), { runId, ...c, createdAt: Date.now() })
+    addComment: (runId, c) => F.addDoc(F.collection(db, 'comments'), { runId, ...c, createdAt: Date.now() }),
+    async requestFriend(me, other) {
+      const users = [me, other].sort();
+      await F.setDoc(F.doc(db, 'friendships', users.join('_')), { users, requester: me, status: 'pending', createdAt: Date.now() });
+    },
+    acceptFriend: id => F.updateDoc(F.doc(db, 'friendships', id), { status: 'accepted' }),
+    removeFriend: id => F.deleteDoc(F.doc(db, 'friendships', id)),
+    giveKudos: (runId, uid, username, type) => F.setDoc(F.doc(db, 'kudos', `${runId}_${uid}`), { runId, uid, username, type, createdAt: Date.now() }),
+    removeKudos: id => F.deleteDoc(F.doc(db, 'kudos', id))
   };
 }
 
@@ -163,12 +173,14 @@ function demoBackend() {
   const KEY = 'jj-demo-v1', SKEY = 'jj-demo-session';
   const listeners = new Set(); let authCb = () => {};
   let db = null; try { db = JSON.parse(localStorage.getItem(KEY)); } catch (e) {}
-  if (!db) db = seed();
+  if (!db) { db = seed(); try { localStorage.setItem(KEY, JSON.stringify(db)); } catch (e) {} }
   function seed() {
     const today = Math.max(advent().day, 1);
     const friends = [['holly', 'classic'], ['rudy', 'classic'], ['noel', 'classic'], ['ivy', 'classic'], ['jasper', 'classic']];
     const caps = ['Frosty but done ❄️', 'Hot cocoa earned ☕️', 'Legs = jingle bells', 'Treadmill counts!', 'Ran past the tree lot 🎄', 'Sleigh-ed it', ''];
-    const d = { users: {}, runs: {}, comments: {}, photos: {} };
+    const d = { users: {}, runs: {}, comments: {}, photos: {}, friendships: {} };
+    const fr = (a, b, requester, status) => { const users = ['u-' + a, 'u-' + b].sort(); d.friendships[users.join('_')] = { id: users.join('_'), users, requester: 'u-' + requester, status, createdAt: Date.now() }; };
+    fr('holly', 'rudy', 'holly', 'accepted'); fr('holly', 'noel', 'noel', 'accepted'); fr('holly', 'ivy', 'ivy', 'pending'); fr('holly', 'jasper', 'holly', 'pending');
     friends.forEach(([n, plan], i) => {
       d.users['u-' + n] = { username: n, plan, password: 'demo' };
       for (let day = 1; day <= today; day++) {
@@ -185,7 +197,8 @@ function demoBackend() {
   const persist = () => { try { localStorage.setItem(KEY, JSON.stringify(db)); } catch (e) { toast('Demo storage is full'); } };
   const snap = () => ({
     users: Object.entries(db.users).map(([uid, u]) => ({ uid, username: u.username, plan: u.plan })),
-    runs: Object.values(db.runs), comments: Object.values(db.comments)
+    runs: Object.values(db.runs), comments: Object.values(db.comments), kudos: Object.values(db.kudos || {}),
+    friendships: Object.values(db.friendships || {}).filter(f => f.users.includes(localStorage.getItem(SKEY)))
   });
   const emit = () => { persist(); const s = snap(); listeners.forEach(f => f(s)); };
   const profile = uid => db.users[uid] ? { uid, username: db.users[uid].username, plan: db.users[uid].plan } : null;
@@ -195,14 +208,17 @@ function demoBackend() {
     onAuth(cb) { authCb = cb; cb(profile(localStorage.getItem(SKEY))); },
     async signUp(username, password, invite, plan) {
       const uid = 'u-' + username.toLowerCase();
-      if (db.users[uid]) throw new Error('That username is taken.');
+      if (db.users[uid]) throw new Error('That name is taken. Try adding an initial.');
       if (password.length < 6) throw new Error('Password needs at least 6 characters.');
-      db.users[uid] = { username, plan, password }; emit();
+      db.users[uid] = { username, plan, password };
+      db.friendships = db.friendships || {};
+      if (db.users['u-holly']) { const users = ['u-holly', uid].sort(); db.friendships[users.join('_')] = { id: users.join('_'), users, requester: 'u-holly', status: 'pending', createdAt: Date.now() }; }
+      emit();
       localStorage.setItem(SKEY, uid); return wait(profile(uid));
     },
     async signIn(username, password) {
       const uid = 'u-' + username.toLowerCase(); const u = db.users[uid];
-      if (!u || u.password !== password) throw new Error('Wrong username or password. (Demo friends use "demo")');
+      if (!u || u.password !== password) throw new Error('Wrong name or password. (Demo friends use "demo")');
       localStorage.setItem(SKEY, uid); return wait(profile(uid));
     },
     async signOut() { localStorage.removeItem(SKEY); authCb(null); },
@@ -217,19 +233,45 @@ function demoBackend() {
     async deleteRun(id) { delete db.runs[id]; delete db.photos[id]; emit(); },
     async getPhoto(id) { return db.photos[id] || null; },
     async addComment(runId, c) { const id = 'c' + Date.now(); db.comments[id] = { id, runId, ...c, createdAt: Date.now() }; emit(); },
+    async requestFriend(me, other) { const users = [me, other].sort(); const id = users.join('_'); db.friendships[id] = { id, users, requester: me, status: 'pending', createdAt: Date.now() }; emit(); },
+    async acceptFriend(id) { db.friendships[id].status = 'accepted'; emit(); },
+    async removeFriend(id) { delete db.friendships[id]; emit(); },
+    async giveKudos(runId, uid, username, type) { db.kudos = db.kudos || {}; const id = `${runId}_${uid}`; db.kudos[id] = { id, runId, uid, username, type, createdAt: Date.now() }; emit(); },
+    async removeKudos(id) { delete db.kudos[id]; emit(); },
     reset() { localStorage.removeItem(KEY); localStorage.removeItem(SKEY); location.reload(); }
   };
 }
 
 // ---------- app state ----------
 let api;
-const S = { profile: null, users: [], runs: [], comments: [], tab: 'today', authMode: 'signin', signupPlan: 'classic', loaded: false };
+const S = { profile: null, users: [], runs: [], comments: [], friendships: [], kudos: [], tab: 'today', authMode: 'signin', signupPlan: 'classic', loaded: false };
 const drafts = {};
 const photoCache = {};
 let unsub = null;
 
 const myRuns = () => S.runs.filter(r => S.profile && r.uid === S.profile.uid);
 const myRunFor = d => myRuns().find(r => r.day === d);
+
+// ---------- kudos ----------
+const CANE_SM = '<svg viewBox="0 0 24 40" width="13" height="22"><path d="M7 37V13a6 6 0 0112 0v3" fill="none" stroke="#9b1a1a" stroke-width="8.5" stroke-linecap="round"/><path d="M7 37V13a6 6 0 0112 0v3" fill="none" stroke="#fff" stroke-width="6" stroke-linecap="round"/><path d="M7 37V13a6 6 0 0112 0v3" fill="none" stroke="#d42a2a" stroke-width="6" stroke-dasharray="3.2 3.2"/></svg>';
+const KUDOS = [['santa', '🎅', 'Santa'], ['reindeer', '🦌', 'Reindeer'], ['cane', CANE_SM, 'Candy cane'], ['carrot', '🥕', 'Carrot'], ['grinch', '💚', 'Grinch']];
+function kudosRow(r) {
+  const ks = S.kudos.filter(k => k.runId === r.id);
+  const mine = ks.find(k => k.uid === S.profile.uid);
+  const names = ks.map(k => k.uid === S.profile.uid ? 'You' : k.username);
+  return `<div class="kudos">${KUDOS.map(([k, em, label]) => { const n = ks.filter(x => x.type === k).length;
+      return `<button class="kd ${mine && mine.type === k ? 'on' : ''}" data-act="kudos" data-run="${esc(r.id)}" data-type="${k}" aria-label="Give ${label} kudos">${em}${n ? `<span>${n}</span>` : ''}</button>`; }).join('')}</div>
+    ${names.length ? `<div class="kd-who">Kudos from ${esc(names.slice(0, 3).join(', '))}${names.length > 3 ? ` and ${names.length - 3} more` : ''}</div>` : ''}`;
+}
+
+// ---------- friends ----------
+const otherOf = f => f.users.find(u => u !== S.profile.uid);
+const nameOf = uid => (S.users.find(u => u.uid === uid) || {}).username || 'a jogger';
+const friendIds = () => new Set(S.friendships.filter(f => f.status === 'accepted').map(otherOf));
+const visibleIds = () => new Set([S.profile.uid, ...friendIds()]);
+const stable = () => { const v = visibleIds(); return S.users.filter(u => v.has(u.uid)); };
+const incoming = () => S.friendships.filter(f => f.status === 'pending' && f.requester !== S.profile.uid);
+const outgoing = () => S.friendships.filter(f => f.status === 'pending' && f.requester === S.profile.uid);
 
 async function boot() {
   const ready = CFG.firebase && CFG.firebase.apiKey && !/^PASTE/.test(CFG.firebase.apiKey);
@@ -246,7 +288,8 @@ function setProfile(p) {
       Object.assign(S, d, { loaded: true });
       const me = S.users.find(u => u.uid === S.profile.uid); if (me) S.profile = { ...S.profile, ...me };
       render();
-    });
+      if ($('#friends-sheet')) renderFriends();
+    }, p.uid);
   }
   render();
 }
@@ -257,6 +300,7 @@ const ICON = {
   feed: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="3"/><circle cx="9" cy="10" r="2"/><path d="M21 16l-5-5-8 9"/></svg>',
   progress: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M3 10h18M8 3v4M16 3v4"/><path d="M8.5 15l2 2 4-4"/></svg>',
   gear: '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 00.3 1.8l.1.1a2 2 0 11-2.8 2.8l-.1-.1a1.7 1.7 0 00-1.8-.3 1.7 1.7 0 00-1 1.5V21a2 2 0 11-4 0v-.1a1.7 1.7 0 00-1.1-1.5 1.7 1.7 0 00-1.8.3l-.1.1a2 2 0 11-2.8-2.8l.1-.1a1.7 1.7 0 00.3-1.8 1.7 1.7 0 00-1.5-1H3a2 2 0 110-4h.1a1.7 1.7 0 001.5-1.1 1.7 1.7 0 00-.3-1.8l-.1-.1a2 2 0 112.8-2.8l.1.1a1.7 1.7 0 001.8.3H9a1.7 1.7 0 001-1.5V3a2 2 0 114 0v.1a1.7 1.7 0 001 1.5 1.7 1.7 0 001.8-.3l.1-.1a2 2 0 112.8 2.8l-.1.1a1.7 1.7 0 00-.3 1.8V9a1.7 1.7 0 001.5 1H21a2 2 0 110 4h-.1a1.7 1.7 0 00-1.5 1z"/></svg>',
+  friends: '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.6-3.6 3.2-5.5 6.5-5.5s5.9 1.9 6.5 5.5"/><path d="M19 8v6M16 11h6"/></svg>',
   santa: '<svg width="36" height="40" viewBox="0 0 36 40"><path d="M7 15 Q12 2 25 4 Q31 6 32 14 Z" fill="#d42a2a" stroke="#fff" stroke-width="1.5"/><circle cx="31" cy="15" r="3.6" fill="#fff"/><rect x="5" y="13" width="24" height="6" rx="3" fill="#fff"/><circle cx="17" cy="23" r="8" fill="#f6c9a6"/><path d="M8 24 Q8 37 17 38 Q26 37 26 24 Q22 30 17 29 Q12 30 8 24 Z" fill="#fff" stroke="#e6e0d6" stroke-width="1"/><circle cx="14" cy="22" r="1.4" fill="#2b2b30"/><circle cx="20" cy="22" r="1.4" fill="#2b2b30"/><circle cx="17" cy="25.5" r="1.8" fill="#e46a6a"/><circle cx="11.5" cy="25" r="1.4" fill="#f29c9c" opacity=".8"/><circle cx="22.5" cy="25" r="1.4" fill="#f29c9c" opacity=".8"/></svg>',
   coal: '<svg width="38" height="34" viewBox="0 0 38 34"><path d="M6 12 L13 4 L24 3 L33 9 L36 20 L30 30 L17 32 L6 28 L2 19 Z" fill="#2b2b30" stroke="#fff" stroke-width="2.5" stroke-linejoin="round"/><path d="M11 9 L17 7 M27 22 L31 18" stroke="#55555e" stroke-width="2" stroke-linecap="round"/><path d="M11 14 L16 16 M27 14 L22 16" stroke="#fff" stroke-width="2" stroke-linecap="round"/><circle cx="14.5" cy="18.5" r="2" fill="#fff"/><circle cx="23.5" cy="18.5" r="2" fill="#fff"/><path d="M14 26 Q19 22 24 26" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round"/><circle cx="10.5" cy="22.5" r="1.6" fill="#e05656" opacity=".7"/><circle cx="27.5" cy="22.5" r="1.6" fill="#e05656" opacity=".7"/></svg>',
   cane: '<svg width="24" height="40" viewBox="0 0 24 40"><path d="M7 37V13a6 6 0 0112 0v3" fill="none" stroke="#9b1a1a" stroke-width="8.5" stroke-linecap="round"/><path d="M7 37V13a6 6 0 0112 0v3" fill="none" stroke="#fff" stroke-width="6" stroke-linecap="round"/><path d="M7 37V13a6 6 0 0112 0v3" fill="none" stroke="#d42a2a" stroke-width="6" stroke-dasharray="3.2 3.2"/></svg>'
@@ -274,11 +318,14 @@ function render() {
     ${api.mode === 'demo' ? '<div class="demo-banner">DEMO MODE · data stays on this device · see README to go live</div>' : ''}
     <header class="top">
       <div class="logo">Jingle Jog<small>${S.tab === 'today' ? 'Today' : S.tab === 'feed' ? 'The Sleigh Feed' : 'My Progress'}</small></div>
-      <button class="icon-btn" data-act="settings" aria-label="Settings">${ICON.gear}</button>
+      <div class="top-btns">
+        <button class="icon-btn" data-act="friends" aria-label="Friends">${ICON.friends}${incoming().length ? `<span class="badge">${incoming().length}</span>` : ''}</button>
+        <button class="icon-btn" data-act="settings" aria-label="Settings">${ICON.gear}</button>
+      </div>
     </header>
     <main>${!S.loaded ? '<div class="empty">Loading…</div>' : S.tab === 'today' ? todayView() : S.tab === 'feed' ? feedView() : progressView()}</main>
     <nav class="tabs"><div class="inner">
-      ${[['today', 'Today'], ['feed', 'Feed'], ['progress', 'My Progress']].map(([k, l]) =>
+      ${[['progress', 'My Progress'], ['today', 'Today'], ['feed', 'Feed']].map(([k, l]) =>
         `<button class="${S.tab === k ? 'on' : ''}" data-tab="${k}">${ICON[k]}${l}</button>`).join('')}
     </div></nav>`;
   if (S.tab === 'feed') loadPhotos();
@@ -296,7 +343,7 @@ function authView() {
         <button class="${up ? 'on' : ''}" data-auth="signup">Create account</button>
       </div>
       <form id="auth-form" autocomplete="on">
-        <div class="field"><label>Username</label><input name="username" autocapitalize="none" autocorrect="off" spellcheck="false" autocomplete="username" required></div>
+        <div class="field"><label>Display name</label><input name="username" autocapitalize="words" autocorrect="off" spellcheck="false" autocomplete="username" placeholder="${up ? 'What friends will see, e.g. Tressa' : 'Your display name'}" required></div>
         <div class="field"><label>Password</label><input name="password" type="password" autocomplete="${up ? 'new-password' : 'current-password'}" required ${up ? 'minlength="6"' : ''}></div>
         ${up && api.mode === 'firebase' && CFG.requireInvite ? `<div class="field"><label>Invite code</label><input name="invite" autocapitalize="characters" autocorrect="off" required placeholder="From whoever invited you"></div>` : ''}
         <div class="err" id="auth-err"></div>
@@ -336,15 +383,26 @@ function todayView() {
 
   // today's stats
   const statDay = A.status === 'before' ? 0 : A.day;
-  const total = S.users.length;
+  const crew = stable();
+  const total = crew.length;
   const doneUids = new Set(S.runs.filter(r => r.day === statDay).map(r => r.uid));
-  const doneN = S.users.filter(u => doneUids.has(u.uid)).length;
+  const doneN = crew.filter(u => doneUids.has(u.uid)).length;
+  const hasFriends = total > 1;
+  const magic = hasFriends && statDay > 0 && doneN === total;
   const pct = total ? Math.round(doneN / total * 100) : 0;
   const pos = p => Math.min(96, Math.max(4, p));
-  const chips = S.users.slice().sort((a, b) => (doneUids.has(b.uid) - doneUids.has(a.uid)) || a.username.localeCompare(b.username))
+  const chips = crew.slice().sort((a, b) => (doneUids.has(b.uid) - doneUids.has(a.uid)) || a.username.localeCompare(b.username))
     .map(u => `<span class="chip ${doneUids.has(u.uid) ? 'done' : 'not'}">${doneUids.has(u.uid) ? '✓ ' : ''}${esc(u.username)}</span>`).join('');
 
-  const stats = `<h2>Santa's Stable: Reindeer Roundup${A.status === 'after' ? ' · Day 24' : ''}</h2>
+  const reqs = incoming();
+  const reqBanner = reqs.length ? `<button class="req-banner" data-act="friends">🦌 <b>${esc(nameOf(otherOf(reqs[0])))}</b>${reqs.length > 1 ? ` and ${reqs.length - 1} more` : ''} want${reqs.length > 1 ? '' : 's'} to join your stable <span>Review</span></button>` : '';
+  const head = `<div class="h2row"><h2>Santa's Stable: Reindeer Roundup${A.status === 'after' ? ' · Day 24' : ''}</h2><button class="add-friend" data-act="friends">+ Add a friend</button></div>`;
+  const stats = magic ? `${reqBanner}${head}
+    <div class="card magic">
+      ${magicScene()}
+      <div class="magic-txt"><b>The whole stable is ready to fly!</b><span>All ${total} reindeer jogged ${A.status === 'after' ? 'on Day 24' : 'today'}. ✨</span></div>
+      <div class="chips">${chips}</div>
+    </div>` : `${reqBanner}${head}
     <div class="card">
       <div class="stat-head"><b>${doneN} of ${total}</b><span>joggers done${statDay ? ` · Day ${statDay}` : ''}</span></div>
       <div class="bar-row">
@@ -356,6 +414,7 @@ function todayView() {
         <div class="track"><div class="fill grinch" style="width:${100 - pct}%"></div><div class="thumb" style="left:${pos(100 - pct)}%">${ICON.coal}</div></div>
       </div>
       <div class="chips">${chips}</div>
+      ${hasFriends ? '' : `<button class="btn btn-ghost empty-stable" data-act="friends">Your stable is just you so far. Add a friend 🦌</button>`}
     </div>`;
 
   // my quick numbers
@@ -413,7 +472,8 @@ function poleMap() {
   const [rx, ry] = pt(f), [sx, sy] = pt(1), [bx, by] = pt(0);
   const ticks = [10, 20, 30, 40, 50].map(m => { const [x, y] = pt(m / GOAL); const [lx, ly] = [C + (x - C) * 1.2, C + (y - C) * 1.2];
     return `<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="3" fill="#fff" stroke="#9fb9c8" stroke-width="1.5"/><text x="${lx.toFixed(1)}" y="${(ly + 4).toFixed(1)}" text-anchor="middle" class="tick">${m}</text>`; }).join('');
-  const friends = S.users.filter(u => u.uid !== S.profile.uid).map(u => { const [x, y] = pt(total(u.uid) / GOAL);
+  const fids = friendIds();
+  const friends = S.users.filter(u => fids.has(u.uid)).map(u => { const [x, y] = pt(total(u.uid) / GOAL);
     return `<g><circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="9" fill="${colorFor(u.username)}" stroke="#fff" stroke-width="2"/><text x="${x.toFixed(1)}" y="${(y + 3.5).toFixed(1)}" text-anchor="middle" class="ini">${esc(u.username[0] || '?').toUpperCase()}</text><title>${esc(u.username)}: ${num(total(u.uid))} mi</title></g>`; }).join('');
   const left = Math.max(0, GOAL - mine);
   return `<div class="card map-card">
@@ -438,13 +498,78 @@ function poleMap() {
       <text x="${rx.toFixed(1)}" y="${(ry + 7).toFixed(1)}" text-anchor="middle" class="deer">🦌</text>
     </svg>
     <div class="map-cap">${left > 0 ? `<b>${num(mine)} of ${num(GOAL)} mi</b> · ${num(left)} mi to Santa's sleigh` : `<b>You reached Santa's sleigh! 🎉</b>`}</div>
-    ${S.users.length > 1 ? `<div class="map-note">Dots are your friends' reindeer.</div>` : ''}
+    ${fids.size ? `<div class="map-note">Dots are your friends' reindeer.</div>` : ''}
   </div>`;
 }
 
+function magicScene() {
+  const stars = Array.from({ length: 26 }, (_, i) => {
+    const x = (i * 53 + 17) % 320, y = (i * 37 + 11) % 120, r = 0.8 + (i % 3) * 0.6;
+    return `<circle cx="${x}" cy="${y}" r="${r}" fill="#fff" class="tw" style="animation-delay:${(i % 7) * 0.35}s"/>`;
+  }).join('');
+  return `<svg viewBox="0 0 320 150" class="magic-svg" aria-hidden="true">
+    <defs>
+      <linearGradient id="night" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#0b1640"/><stop offset="1" stop-color="#23306b"/></linearGradient>
+      <linearGradient id="aur1" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#3dffb0" stop-opacity="0"/><stop offset=".5" stop-color="#3dffb0" stop-opacity=".55"/><stop offset="1" stop-color="#8a7dff" stop-opacity="0"/></linearGradient>
+      <linearGradient id="aur2" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#b47dff" stop-opacity="0"/><stop offset=".5" stop-color="#ff7dd6" stop-opacity=".4"/><stop offset="1" stop-color="#3dffb0" stop-opacity="0"/></linearGradient>
+    </defs>
+    <rect width="320" height="150" fill="url(#night)"/>
+    ${stars}
+    <path class="aur a1" d="M-20 70 C 60 20, 120 90, 190 40 S 300 30, 340 60" stroke="url(#aur1)" stroke-width="22" fill="none" stroke-linecap="round"/>
+    <path class="aur a2" d="M-20 95 C 70 55, 140 110, 210 70 S 300 60, 340 85" stroke="url(#aur2)" stroke-width="16" fill="none" stroke-linecap="round"/>
+    <path d="M0 150 L0 128 Q40 118 80 126 T160 124 T240 128 T320 122 L320 150 Z" fill="#e9f3fa"/>
+    <path d="M0 150 L0 136 Q60 128 120 136 T240 134 T320 132 L320 150 Z" fill="#fff"/>
+    <g class="fly"><text y="0" x="0" text-anchor="end" transform="scale(-1,1)" class="fly-txt">🦌🦌🦌🛷</text></g>
+    <g class="spark" fill="#ffe28a"><path d="M40 30 l2 6 6 2 -6 2 -2 6 -2 -6 -6 -2 6 -2z"/><path d="M270 22 l1.5 4.5 4.5 1.5 -4.5 1.5 -1.5 4.5 -1.5 -4.5 -4.5 -1.5 4.5 -1.5z"/><path d="M210 108 l1.5 4.5 4.5 1.5 -4.5 1.5 -1.5 4.5 -1.5 -4.5 -4.5 -1.5 4.5 -1.5z"/></g>
+  </svg>`;
+}
+
+function friendsHTML() {
+  const fr = S.friendships.filter(f => f.status === 'accepted');
+  const row = (uid, buttons) => `<div class="f-row"><div class="av sm" style="background:${colorFor(nameOf(uid))}">${esc(nameOf(uid)[0] || '?').toUpperCase()}</div><span class="f-name">${esc(nameOf(uid))}</span>${buttons}</div>`;
+  return `
+    <h3>Your stable 🦌</h3>
+    <p class="sub">Only friends you've accepted show up in your Reindeer Roundup, feed and map.</p>
+    <form id="add-friend-form" class="add-row">
+      <input id="friend-name" placeholder="Friend's display name" autocapitalize="none" autocorrect="off" spellcheck="false" list="all-users">
+      <button class="btn btn-green" type="submit">Send</button>
+    </form>
+    <div class="err" id="friend-err"></div>
+    ${incoming().length ? `<h4>Requests for you</h4>${incoming().map(f => row(otherOf(f), `<button class="mini-btn ok" data-act="accept-friend" data-id="${esc(f.id)}">Accept</button><button class="mini-btn" data-act="remove-friend" data-id="${esc(f.id)}" data-msg="Request declined">Decline</button>`)).join('')}` : ''}
+    <h4>Friends${fr.length ? ` (${fr.length})` : ''}</h4>
+    ${fr.length ? fr.map(f => row(otherOf(f), `<button class="mini-btn" data-act="remove-friend" data-id="${esc(f.id)}" data-confirm="Remove ${esc(nameOf(otherOf(f)))} from your stable?" data-msg="Friend removed">Remove</button>`)).join('') : '<p class="f-empty">No friends yet. Send a request with their display name.</p>'}
+    ${(() => { const linked = new Set(S.friendships.map(otherOf)); const others = S.users.filter(u => u.uid !== S.profile.uid && !linked.has(u.uid)).sort((a, b) => a.username.localeCompare(b.username));
+      return others.length ? `<h4>Others on Jingle Jog</h4>${others.map(u => row(u.uid, `<button class="mini-btn ok" data-act="quick-add" data-name="${esc(u.username)}">+ Add</button>`)).join('')}` : ''; })()}
+    ${outgoing().length ? `<h4>Waiting on</h4>${outgoing().map(f => row(otherOf(f), `<span class="pending">Pending</span><button class="mini-btn" data-act="remove-friend" data-id="${esc(f.id)}" data-msg="Request canceled">Cancel</button>`)).join('')}` : ''}`;
+}
+function renderFriends() { const box = $('#friends-sheet'); if (box) box.innerHTML = friendsHTML(); }
+function openFriends() { openSheet(`<div id="friends-sheet">${friendsHTML()}</div>`); }
+
+async function sendFriendRequest(name) {
+  const err = $('#friend-err'); err.textContent = '';
+  const u = S.users.find(x => x.username.toLowerCase() === name.trim().toLowerCase());
+  if (!name.trim()) return;
+  if (!u) { err.textContent = `No one called "${name.trim()}" has joined yet. Check the spelling, or send them the link first.`; return; }
+  if (u.uid === S.profile.uid) { err.textContent = "That's you!"; return; }
+  const existing = S.friendships.find(f => otherOf(f) === u.uid);
+  try {
+    if (existing && existing.status === 'accepted') { err.textContent = `${u.username} is already in your stable.`; return; }
+    if (existing && existing.requester === S.profile.uid) { err.textContent = `You already asked ${u.username}. Waiting on them.`; return; }
+    if (existing) { await api.acceptFriend(existing.id); toast(`${u.username} joined your stable! 🦌`); return; }
+    await api.requestFriend(S.profile.uid, u.uid);
+    toast(`Request sent to ${u.username}`); const inp = $('#friend-name'); if (inp) inp.value = '';
+  } catch (e) { err.textContent = "Couldn't send that request. Try again."; }
+}
+
 function feedView() {
-  const runs = S.runs.slice().sort((a, b) => b.createdAt - a.createdAt);
-  if (!runs.length) return `<div class="empty"><div class="big">🦌</div>No jogs yet. Be the first to log one!</div>`;
+  const vis = visibleIds();
+  const runs = S.runs.filter(r => vis.has(r.uid)).sort((a, b) => b.createdAt - a.createdAt);
+  const addBtn = friendIds().size ? '' : `<button class="btn btn-ghost" style="margin-bottom:14px" data-act="friends">+ Add friends to see their jogs here</button>`;
+  if (!runs.length) return addBtn + `<div class="empty"><div class="big">🦌</div>No jogs yet. Be the first to log one!</div>`;
+  return addBtn + feedPosts(runs);
+}
+
+function feedPosts(runs) {
   return runs.map(r => {
     const cmts = S.comments.filter(c => c.runId === r.id).sort((a, b) => a.createdAt - b.createdAt);
     return `<article class="post">
@@ -455,6 +580,7 @@ function feedView() {
       </div>
       ${r.hasPhoto ? `<div class="photo" data-photo="${esc(r.id)}">Loading photo…</div>` : ''}
       ${r.caption ? `<div class="caption"><b>${esc(r.username)}</b> ${esc(r.caption)}</div>` : ''}
+      ${kudosRow(r)}
       <div class="comments">${cmts.map(c => `<div class="cmt"><b>${esc(c.username)}</b> ${esc(c.text)}<span class="t">${ago(c.createdAt)}</span></div>`).join('')}</div>
       <form class="cform" data-run="${esc(r.id)}">
         <input id="c-${esc(r.id)}" maxlength="300" placeholder="Add a comment…" value="${esc(drafts[r.id] || '')}" autocomplete="off">
@@ -579,6 +705,22 @@ document.addEventListener('click', async e => {
   if (t.dataset.auth) { S.authMode = t.dataset.auth; render(); return; }
   const act = t.dataset.act;
   if (act === 'settings') openSettings();
+  else if (act === 'friends') openFriends();
+  else if (act === 'kudos') {
+    const id = `${t.dataset.run}_${S.profile.uid}`; const mine = S.kudos.find(k => k.id === id || (k.runId === t.dataset.run && k.uid === S.profile.uid));
+    try {
+      if (mine && mine.type === t.dataset.type) await api.removeKudos(mine.id || id);
+      else { await api.giveKudos(t.dataset.run, S.profile.uid, S.profile.username, t.dataset.type); if (navigator.vibrate) navigator.vibrate(8); }
+    } catch (err) { toast('Could not give kudos'); }
+  }
+  else if (act === 'quick-add') { t.disabled = true; await sendFriendRequest(t.dataset.name); }
+  else if (act === 'accept-friend') {
+    try { await api.acceptFriend(t.dataset.id); toast('Added to your stable! 🦌'); } catch (err) { toast('Could not accept'); }
+  }
+  else if (act === 'remove-friend') {
+    if (t.dataset.confirm && !confirm(t.dataset.confirm)) return;
+    try { await api.removeFriend(t.dataset.id); toast(t.dataset.msg || 'Done'); } catch (err) { toast('Could not update'); }
+  }
   else if (act === 'log') openLog(+t.dataset.day || 0);
   else if (act === 'signup-plan') { S.signupPlan = t.dataset.plan; document.querySelectorAll('[data-act="signup-plan"]').forEach(b => b.classList.toggle('on', b === t)); }
   else if (act === 'set-plan') {
@@ -596,10 +738,11 @@ document.addEventListener('input', e => {
 
 document.addEventListener('submit', async e => {
   e.preventDefault();
+  if (e.target.id === 'add-friend-form') { await sendFriendRequest($('#friend-name').value); return; }
   if (e.target.id === 'auth-form') {
     const fd = new FormData(e.target); const err = $('#auth-err'); err.textContent = '';
-    const username = String(fd.get('username') || '').trim(); const password = String(fd.get('password') || '');
-    if (!/^[a-zA-Z0-9_.-]{3,20}$/.test(username)) { err.textContent = 'Usernames are 3–20 letters, numbers, _ . or -'; return; }
+    const username = String(fd.get('username') || '').trim().replace(/\s+/g, ' '); const password = String(fd.get('password') || '');
+    if (!/^[a-zA-Z0-9_. -]{2,20}$/.test(username)) { err.textContent = 'Display names are 2–20 letters, numbers, spaces, _ . or -'; return; }
     const btn = e.target.querySelector('button[type=submit]'); btn.disabled = true;
     try {
       const p = S.authMode === 'signup'
