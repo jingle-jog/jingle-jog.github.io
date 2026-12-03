@@ -43,7 +43,7 @@ button{cursor:pointer}
 .logo small{display:block;font-family:Nunito;font-size:12px;font-weight:700;opacity:.7;letter-spacing:1.5px;text-transform:uppercase;margin-top:4px}
 .icon-btn{width:42px;height:42px;border-radius:50%;border:0;background:rgba(255,255,255,.12);color:#fff;display:grid;place-items:center}
 
-main{background:var(--cream);border-radius:26px 26px 0 0;min-height:calc(100vh - 90px);padding:20px 16px calc(var(--safe-bot) + 100px)}
+main{background:var(--cream);border-radius:26px 26px 0 0;min-height:calc(100vh - 90px);padding:20px 16px calc(var(--safe-bot) + 92px)}
 h2{font-size:13px;letter-spacing:1.4px;text-transform:uppercase;color:var(--muted);margin:22px 4px 10px;font-weight:800}
 h2:first-child{margin-top:4px}
 .card{background:var(--card);border-radius:20px;padding:18px;box-shadow:0 1px 0 var(--line),0 6px 20px rgba(14,59,44,.06)}
@@ -128,10 +128,29 @@ button.cell{font:inherit}
 
 /* bottom nav */
 nav.tabs{position:fixed;left:0;right:0;bottom:0;z-index:5;display:flex;justify-content:center;pointer-events:none}
-nav.tabs .inner{pointer-events:auto;width:100%;max-width:520px;background:rgba(255,255,255,.96);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);border-top:1px solid var(--line);display:flex;padding:8px 8px calc(var(--safe-bot) + 8px)}
-nav.tabs button{flex:1;border:0;background:none;display:flex;flex-direction:column;align-items:center;gap:3px;font-size:11.5px;font-weight:800;color:#9aa49f;padding:4px 0}
+nav.tabs .inner{position:relative;pointer-events:auto;width:100%;max-width:520px;background:#fff;border-top:1px solid var(--line);display:flex;align-items:flex-end;padding:4px 8px calc(var(--safe-bot) + 4px)}
+nav.tabs button{position:relative;z-index:1;flex:1;border:0;background:none;display:flex;flex-direction:column;align-items:center;gap:1px;font-size:10.5px;font-weight:800;color:#9aa49f;padding:2px 0}
 nav.tabs button.on{color:var(--cran)}
-nav.tabs svg{width:25px;height:25px}
+nav.tabs svg{width:21px;height:21px}
+/* the arc bump the ornament sits in */
+nav.tabs .bump{position:absolute;left:50%;top:-30px;width:68px;height:31px;margin-left:-34px;overflow:hidden;pointer-events:none}
+nav.tabs .bump i{position:absolute;left:0;top:0;width:68px;height:68px;border-radius:50%;background:#fff;box-shadow:inset 0 0 0 1px var(--line)}
+nav.tabs .bump:after{content:"";position:absolute;left:1px;right:1px;bottom:0;height:2px;background:#fff}
+/* half ornament, tilted to the right */
+.tab-orn .sp{height:21px}
+.settings-name{display:flex;gap:8px;margin-bottom:6px}
+.settings-name input{flex:1;min-width:0;border:2px solid var(--line);background:#fff;border-radius:14px;padding:12px 14px;font-size:16px;outline:none}
+.settings-name .btn{width:auto;padding:12px 18px}
+.login-note{font-size:13px;color:var(--muted);font-weight:700;margin:0 4px 16px}
+.tab-orn .orn{position:absolute;left:50%;top:-41px;width:42px;height:56px;margin-left:-21px;transform:rotate(12deg);transform-origin:50% 70%;transition:transform .25s}
+.tab-orn .hook{position:absolute;left:50%;top:0;width:10px;height:10px;margin-left:-5px;border:2px solid #b8902f;border-radius:50%;border-bottom-color:transparent}
+.tab-orn .cap{position:absolute;left:50%;top:7px;width:16px;height:8px;margin-left:-8px;border-radius:3px 3px 2px 2px;background:linear-gradient(90deg,#b8902f,#f6d27a 45%,#b8902f);box-shadow:inset 0 -2px 0 rgba(0,0,0,.15)}
+.tab-orn .ball{position:absolute;left:0;top:14px;width:42px;height:42px;border-radius:50%;display:grid;place-items:center;color:#fff;background:radial-gradient(circle at 32% 28%,#ff8a8a 0,#e0313d 32%,#a3141f 78%);box-shadow:0 3px 8px rgba(163,20,31,.35)}
+.tab-orn .ball:before{content:"";position:absolute;left:4px;right:4px;top:50%;height:5px;margin-top:-2px;background:repeating-linear-gradient(90deg,#f6d27a 0 4px,transparent 4px 7px);opacity:.75;border-radius:3px}
+.tab-orn .ball svg{position:relative;width:20px;height:20px;transform:rotate(-12deg)}
+.tab-orn:not(.on) .ball{background:radial-gradient(circle at 32% 28%,#4f9d73 0,#1f6a47 36%,#0e3b2c 80%);box-shadow:0 3px 8px rgba(14,59,44,.3)}
+.tab-orn.on .orn{transform:rotate(12deg) translateY(-2px)}
+.tab-orn:active .orn{transform:rotate(18deg)}
 
 /* sheets */
 .scrim{position:fixed;inset:0;background:rgba(10,30,22,.5);z-index:20;opacity:0;transition:opacity .25s}

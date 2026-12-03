@@ -31,8 +31,24 @@ const dayLabel = d => `${WD[dayDate(d).getDay()]}, Dec ${d}`;
 // ---------- small helpers ----------
 const $ = (s, el = document) => el.querySelector(s);
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-const COLORS = ['#c8202f', '#17513d', '#d98a1c', '#2c6fb3', '#8a3fa8', '#1f8a7a', '#b5476b', '#5b6b1f'];
-const colorFor = name => { let h = 0; for (const c of String(name)) h = (h * 31 + c.charCodeAt(0)) >>> 0; return COLORS[h % COLORS.length]; };
+// Profile colors: Christmas reds, greens, white, navy, gold and royal purple (solid color for the map, full style for avatars)
+const AV = [
+  ['#c8202f', 'background:#c8202f;color:#fff'],
+  ['#1f6a47', 'background:#1f6a47;color:#fff'],
+  ['#1c2a5c', 'background:#1c2a5c;color:#fff'],
+  ['#b8902f', 'background:linear-gradient(135deg,#e6c55a,#a9821f);color:#fff'],
+  ['#4b1f6f', 'background:#4b1f6f;color:#fff'],
+  ['#8e1622', 'background:#fff;color:#c8202f;box-shadow:inset 0 0 0 2px #c8202f'],
+  ['#c8202f', 'background:repeating-linear-gradient(45deg,#c8202f 0 4px,#fff 4px 8px);color:#fff;text-shadow:0 1px 2px rgba(0,0,0,.7)'],
+  ['#0e3b2c', 'background:repeating-linear-gradient(45deg,#0e3b2c 0 5px,#1f6a47 5px 10px);color:#fff'],
+  ['#1c2a5c', 'background:radial-gradient(circle at 3px 3px,rgba(255,255,255,.4) 1.2px,transparent 1.7px) 0 0/7px 7px,#1c2a5c;color:#fff'],
+  ['#4b1f6f', 'background:linear-gradient(135deg,#5a2a85,#2a0f45);color:#f2d27a'],
+  ['#b8902f', 'background:repeating-linear-gradient(-45deg,#c9a227 0 5px,#e3c460 5px 10px);color:#3b2a00'],
+  ['#1f6a47', 'background:#1f6a47;color:#f2d27a;box-shadow:inset 0 0 0 2px #e3c460']
+];
+const avIndex = key => { let h = 0; for (const c of String(key)) h = (h * 31 + c.charCodeAt(0)) >>> 0; return h % AV.length; };
+const colorFor = key => AV[avIndex(key)][0];
+const avStyle = key => AV[avIndex(key)][1];
 function ago(ts) {
   const s = Math.max(1, Math.round((Date.now() - ts) / 1000));
   if (s < 60) return 'just now';
@@ -117,7 +133,7 @@ async function firebaseBackend(cfg) {
       try { cred = await A.createUserWithEmailAndPassword(auth, emailFor(username), password); }
       catch (e) { throw new Error(nice(e)); }
       try {
-        await F.setDoc(F.doc(db, 'users', cred.user.uid), { username, plan, invite: invite || '', createdAt: Date.now() });
+        await F.setDoc(F.doc(db, 'users', cred.user.uid), { username, login: username, plan, invite: invite || '', createdAt: Date.now() });
       } catch (e) {
         await cred.user.delete().catch(() => {});
         throw new Error(CFG.requireInvite ? "That invite code isn't right." : nice(e));
@@ -130,6 +146,7 @@ async function firebaseBackend(cfg) {
     },
     signOut: () => A.signOut(auth),
     setPlan: (uid, plan) => F.updateDoc(F.doc(db, 'users', uid), { plan }),
+    setName: (uid, username, login) => F.updateDoc(F.doc(db, 'users', uid), login ? { username, login } : { username }),
     subscribe(cb, uid) {
       const data = { users: [], runs: [], comments: [], friendships: [], kudos: [] };
       const map = s => s.docs.map(d => ({ id: d.id, ...d.data() }));
@@ -201,7 +218,7 @@ function demoBackend() {
     friendships: Object.values(db.friendships || {}).filter(f => f.users.includes(localStorage.getItem(SKEY)))
   });
   const emit = () => { persist(); const s = snap(); listeners.forEach(f => f(s)); };
-  const profile = uid => db.users[uid] ? { uid, username: db.users[uid].username, plan: db.users[uid].plan } : null;
+  const profile = uid => db.users[uid] ? { uid, username: db.users[uid].username, login: db.users[uid].login || uid.slice(2), plan: db.users[uid].plan } : null;
   const wait = v => new Promise(r => setTimeout(() => r(v), 120));
   return {
     mode: 'demo',
@@ -223,6 +240,7 @@ function demoBackend() {
     },
     async signOut() { localStorage.removeItem(SKEY); authCb(null); },
     async setPlan(uid, plan) { db.users[uid].plan = plan; emit(); },
+    async setName(uid, username, login) { db.users[uid].username = username; if (login) db.users[uid].login = login; emit(); },
     subscribe(cb) { listeners.add(cb); cb(snap()); return () => listeners.delete(cb); },
     async saveRun(r) {
       const id = `${r.uid}_${r.day}`;
@@ -254,11 +272,12 @@ const myRunFor = d => myRuns().find(r => r.day === d);
 
 // ---------- kudos ----------
 const CANE_SM = '<svg viewBox="0 0 24 40" width="13" height="22"><path d="M7 37V13a6 6 0 0112 0v3" fill="none" stroke="#9b1a1a" stroke-width="8.5" stroke-linecap="round"/><path d="M7 37V13a6 6 0 0112 0v3" fill="none" stroke="#fff" stroke-width="6" stroke-linecap="round"/><path d="M7 37V13a6 6 0 0112 0v3" fill="none" stroke="#d42a2a" stroke-width="6" stroke-dasharray="3.2 3.2"/></svg>';
-const KUDOS = [['santa', '🎅', 'Santa'], ['reindeer', '🦌', 'Reindeer'], ['cane', CANE_SM, 'Candy cane'], ['carrot', '🥕', 'Carrot'], ['grinch', '💚', 'Grinch']];
+const GREEN_SM = '<svg viewBox="0 0 24 24" width="20" height="20"><circle cx="12" cy="12" r="10" fill="#5ea832" stroke="#3f7d1f" stroke-width="1.5"/><circle cx="8.5" cy="10.5" r="2.6" fill="#fff"/><circle cx="15.5" cy="10.5" r="2.6" fill="#fff"/><circle cx="9" cy="11" r="1.2" fill="#1d2a24"/><circle cx="16" cy="11" r="1.2" fill="#1d2a24"/></svg>';
+const KUDOS = [['santa', '🎅', 'Santa'], ['reindeer', '🦌', 'Reindeer'], ['cane', CANE_SM, 'Candy cane'], ['grinch', GREEN_SM, 'Grinch']];
 function kudosRow(r) {
   const ks = S.kudos.filter(k => k.runId === r.id);
   const mine = ks.find(k => k.uid === S.profile.uid);
-  const names = ks.map(k => k.uid === S.profile.uid ? 'You' : k.username);
+  const names = ks.map(k => k.uid === S.profile.uid ? 'You' : nameOf(k.uid, k.username));
   return `<div class="kudos">${KUDOS.map(([k, em, label]) => { const n = ks.filter(x => x.type === k).length;
       return `<button class="kd ${mine && mine.type === k ? 'on' : ''}" data-act="kudos" data-run="${esc(r.id)}" data-type="${k}" aria-label="Give ${label} kudos">${em}${n ? `<span>${n}</span>` : ''}</button>`; }).join('')}</div>
     ${names.length ? `<div class="kd-who">Kudos from ${esc(names.slice(0, 3).join(', '))}${names.length > 3 ? ` and ${names.length - 3} more` : ''}</div>` : ''}`;
@@ -266,7 +285,7 @@ function kudosRow(r) {
 
 // ---------- friends ----------
 const otherOf = f => f.users.find(u => u !== S.profile.uid);
-const nameOf = uid => (S.users.find(u => u.uid === uid) || {}).username || 'a jogger';
+const nameOf = (uid, fallback) => (S.users.find(u => u.uid === uid) || {}).username || fallback || 'a jogger';
 const friendIds = () => new Set(S.friendships.filter(f => f.status === 'accepted').map(otherOf));
 const visibleIds = () => new Set([S.profile.uid, ...friendIds()]);
 const stable = () => { const v = visibleIds(); return S.users.filter(u => v.has(u.uid)); };
@@ -325,8 +344,10 @@ function render() {
     </header>
     <main>${!S.loaded ? '<div class="empty">Loading…</div>' : S.tab === 'today' ? todayView() : S.tab === 'feed' ? feedView() : progressView()}</main>
     <nav class="tabs"><div class="inner">
-      ${[['progress', 'My Progress'], ['today', 'Today'], ['feed', 'Feed']].map(([k, l]) =>
-        `<button class="${S.tab === k ? 'on' : ''}" data-tab="${k}">${ICON[k]}${l}</button>`).join('')}
+      <span class="bump" aria-hidden="true"><i></i></span>
+      ${[['progress', 'My Progress'], ['today', 'Today'], ['feed', 'Feed']].map(([k, l]) => k === 'today'
+        ? `<button class="tab-orn ${S.tab === k ? 'on' : ''}" data-tab="today" aria-label="Today"><span class="orn" aria-hidden="true"><span class="hook"></span><span class="cap"></span><span class="ball">${ICON.today}</span></span><span class="sp"></span>${l}</button>`
+        : `<button class="${S.tab === k ? 'on' : ''}" data-tab="${k}">${ICON[k]}${l}</button>`).join('')}
     </div></nav>`;
   if (S.tab === 'feed') loadPhotos();
   if (focused) { const el = document.getElementById(focused); if (el) { el.focus(); try { el.setSelectionRange(sel, sel); } catch (e) {} } }
@@ -474,7 +495,7 @@ function poleMap() {
     return `<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="3" fill="#fff" stroke="#9fb9c8" stroke-width="1.5"/><text x="${lx.toFixed(1)}" y="${(ly + 4).toFixed(1)}" text-anchor="middle" class="tick">${m}</text>`; }).join('');
   const fids = friendIds();
   const friends = S.users.filter(u => fids.has(u.uid)).map(u => { const [x, y] = pt(total(u.uid) / GOAL);
-    return `<g><circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="9" fill="${colorFor(u.username)}" stroke="#fff" stroke-width="2"/><text x="${x.toFixed(1)}" y="${(y + 3.5).toFixed(1)}" text-anchor="middle" class="ini">${esc(u.username[0] || '?').toUpperCase()}</text><title>${esc(u.username)}: ${num(total(u.uid))} mi</title></g>`; }).join('');
+    return `<g><circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="9" fill="${colorFor(u.uid)}" stroke="#fff" stroke-width="2"/><text x="${x.toFixed(1)}" y="${(y + 3.5).toFixed(1)}" text-anchor="middle" class="ini">${esc(u.username[0] || '?').toUpperCase()}</text><title>${esc(u.username)}: ${num(total(u.uid))} mi</title></g>`; }).join('');
   const left = Math.max(0, GOAL - mine);
   return `<div class="card map-card">
     <svg viewBox="0 0 340 340" class="pole-map" role="img" aria-label="Your reindeer has traveled ${num(mine)} of ${num(GOAL)} miles toward Santa's sleigh">
@@ -526,7 +547,7 @@ function magicScene() {
 
 function friendsHTML() {
   const fr = S.friendships.filter(f => f.status === 'accepted');
-  const row = (uid, buttons) => `<div class="f-row"><div class="av sm" style="background:${colorFor(nameOf(uid))}">${esc(nameOf(uid)[0] || '?').toUpperCase()}</div><span class="f-name">${esc(nameOf(uid))}</span>${buttons}</div>`;
+  const row = (uid, buttons) => `<div class="f-row"><div class="av sm" style="${avStyle(uid)}">${esc(nameOf(uid)[0] || '?').toUpperCase()}</div><span class="f-name">${esc(nameOf(uid))}</span>${buttons}</div>`;
   return `
     <h3>Your stable 🦌</h3>
     <p class="sub">Only friends you've accepted show up in your Reindeer Roundup, feed and map.</p>
@@ -574,14 +595,14 @@ function feedPosts(runs) {
     const cmts = S.comments.filter(c => c.runId === r.id).sort((a, b) => a.createdAt - b.createdAt);
     return `<article class="post">
       <div class="post-head">
-        <div class="av" style="background:${colorFor(r.username)}">${esc(r.username[0] || '?').toUpperCase()}</div>
-        <div><div class="who">${esc(r.username)}</div><div class="meta">Day ${r.day} · ${ago(r.createdAt)}</div></div>
+        <div class="av" style="${avStyle(r.uid)}">${esc(nameOf(r.uid, r.username)[0] || '?').toUpperCase()}</div>
+        <div><div class="who">${esc(nameOf(r.uid, r.username))}</div><div class="meta">Day ${r.day} · ${ago(r.createdAt)}</div></div>
         <span class="pill">✓ ${num(r.miles)} mi</span>
       </div>
       ${r.hasPhoto ? `<div class="photo" data-photo="${esc(r.id)}">Loading photo…</div>` : ''}
-      ${r.caption ? `<div class="caption"><b>${esc(r.username)}</b> ${esc(r.caption)}</div>` : ''}
+      ${r.caption ? `<div class="caption"><b>${esc(nameOf(r.uid, r.username))}</b> ${esc(r.caption)}</div>` : ''}
       ${kudosRow(r)}
-      <div class="comments">${cmts.map(c => `<div class="cmt"><b>${esc(c.username)}</b> ${esc(c.text)}<span class="t">${ago(c.createdAt)}</span></div>`).join('')}</div>
+      <div class="comments">${cmts.map(c => `<div class="cmt"><b>${esc(nameOf(c.uid, c.username))}</b> ${esc(c.text)}<span class="t">${ago(c.createdAt)}</span></div>`).join('')}</div>
       <form class="cform" data-run="${esc(r.id)}">
         <input id="c-${esc(r.id)}" maxlength="300" placeholder="Add a comment…" value="${esc(drafts[r.id] || '')}" autocomplete="off">
         <button type="submit">Post</button>
@@ -690,6 +711,13 @@ function openSettings() {
   openSheet(`
     <h3>Hi, ${esc(S.profile.username)} 👋</h3>
     <p class="sub">${num(planTotal('classic'))} miles from Dec 1 to Dec 24</p>
+    <div class="field"><label>Display name</label></div>
+    <form id="name-form" class="settings-name">
+      <input id="name-in" value="${esc(S.profile.username)}" maxlength="20" autocapitalize="words" autocorrect="off" spellcheck="false" placeholder="e.g. Toymaker Tress">
+      <button class="btn btn-green" type="submit">Save</button>
+    </form>
+    <div class="err" id="name-err"></div>
+    <p class="login-note">This is what friends see. You still sign in as <b>${esc(S.profile.login || S.profile.username)}</b>.</p>
     <div class="card" style="font-size:14px;font-weight:700;color:var(--muted);margin-bottom:14px">
       <b style="color:var(--ink)">Add to your iPhone home screen:</b> open this page in Safari, tap the Share button, then <b style="color:var(--ink)">Add to Home Screen</b>.
     </div>
@@ -738,6 +766,19 @@ document.addEventListener('input', e => {
 
 document.addEventListener('submit', async e => {
   e.preventDefault();
+  if (e.target.id === 'name-form') {
+    const err = $('#name-err'); err.textContent = '';
+    const name = $('#name-in').value.trim().replace(/\s+/g, ' ');
+    if (!/^[a-zA-Z0-9_.' -]{2,20}$/.test(name)) { err.textContent = "Names are 2–20 letters, numbers, spaces, ' _ . or -"; return; }
+    if (name === S.profile.username) { closeSheet(); return; }
+    if (S.users.some(u => u.uid !== S.profile.uid && u.username.toLowerCase() === name.toLowerCase())) { err.textContent = 'Someone already uses that name. Try another!'; return; }
+    try {
+      await api.setName(S.profile.uid, name, S.profile.login ? null : S.profile.username);
+      S.profile = { ...S.profile, login: S.profile.login || S.profile.username, username: name };
+      closeSheet(); render(); toast(`You're now ${name} 🎄`);
+    } catch (ex) { err.textContent = "Couldn't save your name. Try again."; }
+    return;
+  }
   if (e.target.id === 'add-friend-form') { await sendFriendRequest($('#friend-name').value); return; }
   if (e.target.id === 'auth-form') {
     const fd = new FormData(e.target); const err = $('#auth-err'); err.textContent = '';
