@@ -346,7 +346,7 @@ function render() {
     <nav class="tabs"><div class="inner">
       <span class="bump" aria-hidden="true"><i></i></span>
       ${[['progress', 'My Progress'], ['today', 'Today'], ['feed', 'Feed']].map(([k, l]) => k === 'today'
-        ? `<button class="tab-orn ${S.tab === k ? 'on' : ''}" data-tab="today" aria-label="Today"><span class="orn" aria-hidden="true"><span class="hook"></span><span class="cap"></span><span class="ball">${ICON.today}</span></span><span class="sp"></span>${l}</button>`
+        ? `<button class="tab-mid ${S.tab === k ? 'on' : ''}" data-tab="today">${ICON.today}${l}</button>`
         : `<button class="${S.tab === k ? 'on' : ''}" data-tab="${k}">${ICON[k]}${l}</button>`).join('')}
     </div></nav>`;
   if (S.tab === 'feed') loadPhotos();
@@ -417,13 +417,14 @@ function todayView() {
 
   const reqs = incoming();
   const reqBanner = reqs.length ? `<button class="req-banner" data-act="friends">🦌 <b>${esc(nameOf(otherOf(reqs[0])))}</b>${reqs.length > 1 ? ` and ${reqs.length - 1} more` : ''} want${reqs.length > 1 ? '' : 's'} to join your stable <span>Review</span></button>` : '';
-  const head = `<div class="h2row"><h2>Santa's Stable: Reindeer Roundup${A.status === 'after' ? ' · Day 24' : ''}</h2><button class="add-friend" data-act="friends">+ Add a friend</button></div>`;
+  const head = `<div class="h2row"><h2>Santa's Stable: Reindeer Roundup${A.status === 'after' ? ' · Day 24' : ''}</h2></div>`;
+  const addRow = hasFriends ? `<div class="af-row"><button class="add-friend" data-act="friends">+ Add a friend</button></div>` : '';
   const stats = magic ? `${reqBanner}${head}
     <div class="card magic">
       ${magicScene()}
       <div class="magic-txt"><b>The whole stable is ready to fly!</b><span>All ${total} reindeer jogged ${A.status === 'after' ? 'on Day 24' : 'today'}. ✨</span></div>
       <div class="chips">${chips}</div>
-    </div>` : `${reqBanner}${head}
+    </div>${addRow}` : `${reqBanner}${head}
     <div class="card">
       <div class="stat-head"><b>${doneN} of ${total}</b><span>joggers done${statDay ? ` · Day ${statDay}` : ''}</span></div>
       <div class="bar-row">
@@ -436,7 +437,7 @@ function todayView() {
       </div>
       <div class="chips">${chips}</div>
       ${hasFriends ? '' : `<button class="btn btn-ghost empty-stable" data-act="friends">Your stable is just you so far. Add a friend 🦌</button>`}
-    </div>`;
+    </div>${addRow}`;
 
   // my quick numbers
   const elapsed = A.day;
