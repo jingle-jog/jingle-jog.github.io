@@ -1,6 +1,6 @@
 # 🎄 Jingle Jog
 
-**Live site:** https://tressascott04.github.io/jingle-jog/
+**Live site:** https://jingle-jog.github.io/
 
 A running advent calendar for you and your friends. Jog the day's miles, post a photo, and watch the candy-cane bar fill up.
 

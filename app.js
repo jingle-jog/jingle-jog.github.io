@@ -257,6 +257,7 @@ const ICON = {
   feed: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="3"/><circle cx="9" cy="10" r="2"/><path d="M21 16l-5-5-8 9"/></svg>',
   progress: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M3 10h18M8 3v4M16 3v4"/><path d="M8.5 15l2 2 4-4"/></svg>',
   gear: '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 00.3 1.8l.1.1a2 2 0 11-2.8 2.8l-.1-.1a1.7 1.7 0 00-1.8-.3 1.7 1.7 0 00-1 1.5V21a2 2 0 11-4 0v-.1a1.7 1.7 0 00-1.1-1.5 1.7 1.7 0 00-1.8.3l-.1.1a2 2 0 11-2.8-2.8l.1-.1a1.7 1.7 0 00.3-1.8 1.7 1.7 0 00-1.5-1H3a2 2 0 110-4h.1a1.7 1.7 0 001.5-1.1 1.7 1.7 0 00-.3-1.8l-.1-.1a2 2 0 112.8-2.8l.1.1a1.7 1.7 0 001.8.3H9a1.7 1.7 0 001-1.5V3a2 2 0 114 0v.1a1.7 1.7 0 001 1.5 1.7 1.7 0 001.8-.3l.1-.1a2 2 0 112.8 2.8l-.1.1a1.7 1.7 0 00-.3 1.8V9a1.7 1.7 0 001.5 1H21a2 2 0 110 4h-.1a1.7 1.7 0 00-1.5 1z"/></svg>',
+  santa: '<svg width="36" height="40" viewBox="0 0 36 40"><path d="M7 15 Q12 2 25 4 Q31 6 32 14 Z" fill="#d42a2a" stroke="#fff" stroke-width="1.5"/><circle cx="31" cy="15" r="3.6" fill="#fff"/><rect x="5" y="13" width="24" height="6" rx="3" fill="#fff"/><circle cx="17" cy="23" r="8" fill="#f6c9a6"/><path d="M8 24 Q8 37 17 38 Q26 37 26 24 Q22 30 17 29 Q12 30 8 24 Z" fill="#fff" stroke="#e6e0d6" stroke-width="1"/><circle cx="14" cy="22" r="1.4" fill="#2b2b30"/><circle cx="20" cy="22" r="1.4" fill="#2b2b30"/><circle cx="17" cy="25.5" r="1.8" fill="#e46a6a"/><circle cx="11.5" cy="25" r="1.4" fill="#f29c9c" opacity=".8"/><circle cx="22.5" cy="25" r="1.4" fill="#f29c9c" opacity=".8"/></svg>',
   coal: '<svg width="38" height="34" viewBox="0 0 38 34"><path d="M6 12 L13 4 L24 3 L33 9 L36 20 L30 30 L17 32 L6 28 L2 19 Z" fill="#2b2b30" stroke="#fff" stroke-width="2.5" stroke-linejoin="round"/><path d="M11 9 L17 7 M27 22 L31 18" stroke="#55555e" stroke-width="2" stroke-linecap="round"/><path d="M11 14 L16 16 M27 14 L22 16" stroke="#fff" stroke-width="2" stroke-linecap="round"/><circle cx="14.5" cy="18.5" r="2" fill="#fff"/><circle cx="23.5" cy="18.5" r="2" fill="#fff"/><path d="M14 26 Q19 22 24 26" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round"/><circle cx="10.5" cy="22.5" r="1.6" fill="#e05656" opacity=".7"/><circle cx="27.5" cy="22.5" r="1.6" fill="#e05656" opacity=".7"/></svg>',
   cane: '<svg width="24" height="40" viewBox="0 0 24 40"><path d="M7 37V13a6 6 0 0112 0v3" fill="none" stroke="#9b1a1a" stroke-width="8.5" stroke-linecap="round"/><path d="M7 37V13a6 6 0 0112 0v3" fill="none" stroke="#fff" stroke-width="6" stroke-linecap="round"/><path d="M7 37V13a6 6 0 0112 0v3" fill="none" stroke="#d42a2a" stroke-width="6" stroke-dasharray="3.2 3.2"/></svg>'
 };
@@ -343,12 +344,12 @@ function todayView() {
   const chips = S.users.slice().sort((a, b) => (doneUids.has(b.uid) - doneUids.has(a.uid)) || a.username.localeCompare(b.username))
     .map(u => `<span class="chip ${doneUids.has(u.uid) ? 'done' : 'not'}">${doneUids.has(u.uid) ? '✓ ' : ''}${esc(u.username)}</span>`).join('');
 
-  const stats = `<h2>Today's stats${A.status === 'after' ? ' · Day 24' : ''}</h2>
+  const stats = `<h2>Santa's Stable: Reindeer Roundup${A.status === 'after' ? ' · Day 24' : ''}</h2>
     <div class="card">
       <div class="stat-head"><b>${doneN} of ${total}</b><span>joggers done${statDay ? ` · Day ${statDay}` : ''}</span></div>
       <div class="bar-row">
-        <div class="bar-label"><span>🍬 Jogged</span><span>${pct}%</span></div>
-        <div class="track"><div class="fill cane" style="width:${pct}%"></div><div class="thumb" style="left:${pos(pct)}%">${ICON.cane}</div></div>
+        <div class="bar-label"><span>🎅 Jogged</span><span>${pct}%</span></div>
+        <div class="track"><div class="fill cane" style="width:${pct}%"></div><div class="thumb" style="left:${pos(pct)}%">${ICON.santa}</div></div>
       </div>
       <div class="bar-row">
         <div class="bar-label"><span>🪨 Not yet <em>· the grinch is winning</em></span><span>${100 - pct}%</span></div>
@@ -397,7 +398,48 @@ function progressView() {
     <div class="card"><div class="cal">${cells}</div>
       <div class="legend"><span><i style="background:var(--done)"></i>Jogged</span><span><i style="background:var(--miss)"></i>Missed</span><span><i style="border:2px solid var(--gold)"></i>Today</span></div>
     </div>
-    <p style="text-align:center;color:var(--muted);font-weight:700;font-size:14px;margin-top:14px">Tap a red day to log a run you forgot.</p>`;
+    <p style="text-align:center;color:var(--muted);font-weight:700;font-size:14px;margin-top:14px">Tap a red day to log a run you forgot.</p>
+    <h2>The road to Santa's sleigh</h2>
+    ${poleMap()}`;
+}
+
+function poleMap() {
+  const GOAL = planTotal();
+  const total = uid => S.runs.filter(r => r.uid === uid).reduce((a, r) => a + (r.miles || 0), 0);
+  const C = 170, R = 118, A0 = 90, SWEEP = 320;            // start at the bottom, travel clockwise
+  const pt = f => { const a = (A0 + SWEEP * Math.min(1, Math.max(0, f))) * Math.PI / 180; return [C + R * Math.cos(a), C + R * Math.sin(a)]; };
+  const arc = (f0, f1) => { const [x0, y0] = pt(f0), [x1, y1] = pt(f1); const big = (f1 - f0) * SWEEP > 180 ? 1 : 0; return `M${x0.toFixed(1)} ${y0.toFixed(1)} A${R} ${R} 0 ${big} 1 ${x1.toFixed(1)} ${y1.toFixed(1)}`; };
+  const mine = total(S.profile.uid), f = Math.min(1, mine / GOAL);
+  const [rx, ry] = pt(f), [sx, sy] = pt(1), [bx, by] = pt(0);
+  const ticks = [10, 20, 30, 40, 50].map(m => { const [x, y] = pt(m / GOAL); const [lx, ly] = [C + (x - C) * 1.2, C + (y - C) * 1.2];
+    return `<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="3" fill="#fff" stroke="#9fb9c8" stroke-width="1.5"/><text x="${lx.toFixed(1)}" y="${(ly + 4).toFixed(1)}" text-anchor="middle" class="tick">${m}</text>`; }).join('');
+  const friends = S.users.filter(u => u.uid !== S.profile.uid).map(u => { const [x, y] = pt(total(u.uid) / GOAL);
+    return `<g><circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="9" fill="${colorFor(u.username)}" stroke="#fff" stroke-width="2"/><text x="${x.toFixed(1)}" y="${(y + 3.5).toFixed(1)}" text-anchor="middle" class="ini">${esc(u.username[0] || '?').toUpperCase()}</text><title>${esc(u.username)}: ${num(total(u.uid))} mi</title></g>`; }).join('');
+  const left = Math.max(0, GOAL - mine);
+  return `<div class="card map-card">
+    <svg viewBox="0 0 340 340" class="pole-map" role="img" aria-label="Your reindeer has traveled ${num(mine)} of ${num(GOAL)} miles toward Santa's sleigh">
+      <defs><radialGradient id="ice" cx="50%" cy="45%" r="60%"><stop offset="0" stop-color="#ffffff"/><stop offset="1" stop-color="#cfe5f2"/></radialGradient></defs>
+      <circle cx="${C}" cy="${C}" r="165" fill="url(#ice)"/>
+      <circle cx="${C}" cy="${C}" r="70" fill="none" stroke="#b9d6e6" stroke-dasharray="2 5"/>
+      <circle cx="${C}" cy="${C}" r="150" fill="none" stroke="#b9d6e6" stroke-dasharray="2 5"/>
+      <text x="${C - 95}" y="${C - 40}" class="deco">🌲</text><text x="${C + 70}" y="${C + 70}" class="deco">🌲</text><text x="${C + 62}" y="${C - 62}" class="deco">❄️</text><text x="${C - 88}" y="${C + 62}" class="deco">🏔️</text>
+      <rect x="${C - 4}" y="${C - 34}" width="8" height="44" rx="3" fill="#fff" stroke="#d42a2a" stroke-width="1"/>
+      ${[0, 1, 2, 3, 4].map(i => `<rect x="${C - 4}" y="${C - 30 + i * 9}" width="8" height="4" fill="#d42a2a"/>`).join('')}
+      <circle cx="${C}" cy="${C - 37}" r="6" fill="#f2b84b"/>
+      <text x="${C}" y="${C + 26}" text-anchor="middle" class="pole">NORTH POLE</text>
+      <path d="${arc(0, 1)}" fill="none" stroke="#9fb9c8" stroke-width="6" stroke-linecap="round" stroke-dasharray="1 10"/>
+      ${f > 0.001 ? `<path d="${arc(0, f)}" fill="none" stroke="#d42a2a" stroke-width="7" stroke-linecap="round"/>` : ''}
+      ${ticks}
+      <text x="${bx.toFixed(1)}" y="${(by + 22).toFixed(1)}" text-anchor="middle" class="tick">START</text>
+      <text x="${sx.toFixed(1)}" y="${(sy + 9).toFixed(1)}" text-anchor="middle" class="sleigh">🛷</text>
+      <text x="${(sx + 20).toFixed(1)}" y="${(sy - 8).toFixed(1)}" text-anchor="middle" class="sleigh-s">🎅</text>
+      ${friends}
+      <circle cx="${rx.toFixed(1)}" cy="${ry.toFixed(1)}" r="17" fill="#fff" stroke="#d42a2a" stroke-width="3"/>
+      <text x="${rx.toFixed(1)}" y="${(ry + 7).toFixed(1)}" text-anchor="middle" class="deer">🦌</text>
+    </svg>
+    <div class="map-cap">${left > 0 ? `<b>${num(mine)} of ${num(GOAL)} mi</b> · ${num(left)} mi to Santa's sleigh` : `<b>You reached Santa's sleigh! 🎉</b>`}</div>
+    ${S.users.length > 1 ? `<div class="map-note">Dots are your friends' reindeer.</div>` : ''}
+  </div>`;
 }
 
 function feedView() {
@@ -451,7 +493,7 @@ function openLog(startDay) {
   if (A.status === 'before') return toast('The calendar starts Dec 1!');
   const maxDay = A.day; const plan = 'classic';
   let day = Math.min(maxDay, Math.max(1, startDay || maxDay));
-  let photo = null;
+  let photo = null, milesEdited = false;
   const opts = [];
   for (let d = 1; d <= maxDay; d++) opts.push(`<div class="opt" data-d="${d}">${dayLabel(d)}${d === maxDay && A.status === 'during' ? ' · Today' : ''}${myRunFor(d) ? '<span class="ok">✓</span>' : ''}</div>`);
   openSheet(`
@@ -462,7 +504,9 @@ function openLog(startDay) {
     <div class="warn hidden" id="req-warn">You already logged this day. Saving replaces it.</div>
     <div class="field"><label>Photo</label>
       <label class="photo-pick" id="pick"><input type="file" accept="image/*" id="photo-in"><span id="pick-txt">📸 Tap to add a photo</span></label></div>
-    <div class="field"><label>Comment</label><textarea id="cap" maxlength="300" placeholder="How'd it go?"></textarea></div>
+    <div class="field"><label>Miles you jogged</label>
+      <div class="miles-in"><button type="button" class="step" data-step="-0.5" aria-label="Less">−</button><input id="mi-in" type="number" inputmode="decimal" step="0.1" min="0.1" max="50"><span>mi</span><button type="button" class="step" data-step="0.5" aria-label="More">+</button></div></div>
+    <div class="field"><label>Thoughts</label><textarea id="cap" maxlength="300" placeholder="How'd it go?"></textarea></div>
     <button class="btn btn-green" id="save-run">I did it! 🎉</button>
     <button class="btn btn-ghost hidden" id="del-run" style="margin-top:10px">Remove this day's log</button>
   `, sheet => {
@@ -473,6 +517,7 @@ function openLog(startDay) {
       $('#req-day', sheet).textContent = dayLabel(day);
       $('#req-mi', sheet).textContent = num(milesFor(day, plan)) + ' mi';
       const existing = myRunFor(day);
+      if (!milesEdited) $('#mi-in', sheet).value = num(existing ? existing.miles : milesFor(day, plan));
       $('#req-warn', sheet).classList.toggle('hidden', !existing);
       $('#del-run', sheet).classList.toggle('hidden', !existing);
     };
@@ -484,6 +529,12 @@ function openLog(startDay) {
     }, { passive: true });
     wheel.addEventListener('click', e => { const o = e.target.closest('.opt'); if (o) wheel.scrollTo({ top: (+o.dataset.d - 1) * H, behavior: 'smooth' }); });
 
+    const miIn = $('#mi-in', sheet);
+    miIn.addEventListener('input', () => { milesEdited = true; });
+    sheet.querySelectorAll('.step').forEach(b => b.onclick = () => {
+      milesEdited = true; const v = Math.max(0.5, (parseFloat(miIn.value) || 0) + parseFloat(b.dataset.step));
+      miIn.value = num(v);
+    });
     $('#photo-in', sheet).onchange = async e => {
       const f = e.target.files[0]; if (!f) return;
       $('#pick-txt', sheet).textContent = 'Processing…';
@@ -491,9 +542,12 @@ function openLog(startDay) {
       catch (err) { $('#pick-txt', sheet).textContent = err.message; }
     };
     $('#save-run', sheet).onclick = async e => {
-      const b = e.currentTarget; b.disabled = true; b.textContent = 'Saving…';
+      const b = e.currentTarget;
+      const miles = Math.round((parseFloat(miIn.value) || 0) * 10) / 10;
+      if (!(miles > 0 && miles <= 50)) { toast('Enter how many miles you jogged'); return; }
+      b.disabled = true; b.textContent = 'Saving…';
       try {
-        await api.saveRun({ uid: S.profile.uid, username: S.profile.username, day, miles: milesFor(day, plan), caption: $('#cap', sheet).value.trim(), photo });
+        await api.saveRun({ uid: S.profile.uid, username: S.profile.username, day, miles, caption: $('#cap', sheet).value.trim(), photo });
         delete photoCache[`${S.profile.uid}_${day}`];
         closeSheet(); toast(`Day ${day} logged! 🎄`); confetti();
       } catch (err) { b.disabled = false; b.textContent = 'I did it! 🎉'; toast(err.message || 'Could not save'); }
