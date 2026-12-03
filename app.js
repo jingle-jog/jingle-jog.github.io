@@ -308,6 +308,7 @@ function setProfile(p) {
       const me = S.users.find(u => u.uid === S.profile.uid); if (me) S.profile = { ...S.profile, ...me };
       render();
       if ($('#friends-sheet')) renderFriends();
+      checkWorkshopSurprise();
     }, p.uid);
   }
   render();
@@ -480,8 +481,8 @@ function progressView() {
       <div class="legend"><span><i style="background:var(--done)"></i>Jogged</span><span><i style="background:var(--miss)"></i>Missed</span><span><i style="border:2px solid var(--gold)"></i>Today</span></div>
     </div>
     <p style="text-align:center;color:var(--muted);font-weight:700;font-size:14px;margin-top:14px">Tap a red day to log a run you forgot.</p>
-    <h2>The road to Santa's sleigh</h2>
-    ${poleMap()}`;
+    <h2>${workshopUnlocked() ? "🔓 Secret level: Santa's Workshop" : "The road to Santa's sleigh"}</h2>
+    ${workshopUnlocked() ? workshopMap() : poleMap()}`;
 }
 
 function poleMap() {
@@ -521,6 +522,79 @@ function poleMap() {
     </svg>
     <div class="map-cap">${left > 0 ? `<b>${num(mine)} of ${num(GOAL)} mi</b> · ${num(left)} mi to Santa's sleigh` : `<b>You reached Santa's sleigh! 🎉</b>`}</div>
     ${fids.size ? `<div class="map-note">Dots are your friends' reindeer.</div>` : ''}
+  </div>`;
+}
+
+// ---------- secret easter egg: Santa's Workshop ----------
+const WORKSHOP_UNLOCK = 53.5, WORKSHOP_GOAL = 120;
+const myTotal = () => myRuns().reduce((a, r) => a + (r.miles || 0), 0);
+const workshopUnlocked = () => { const n = nowDate(); return myTotal() >= WORKSHOP_UNLOCK && (n.getFullYear() < YEAR || (n.getFullYear() === YEAR && n.getMonth() <= 11)); };
+function checkWorkshopSurprise() {
+  if (!S.profile || !workshopUnlocked()) return;
+  const key = 'jj-workshop-' + S.profile.uid;
+  try { if (localStorage.getItem(key)) return; localStorage.setItem(key, '1'); } catch (e) { return; }
+  setTimeout(() => { toast("🔓 Secret unlocked: Santa's Workshop!"); confetti(); }, 400);
+}
+function workshopMap() {
+  // a winding candy-stripe conveyor: three rows joined by two half-loops
+  const X0 = 46, X1 = 294, R = 28, Y = [128, 184, 240];
+  const row = X1 - X0, loop = Math.PI * R, TOT = row * 3 + loop * 2;
+  const pt = f => { let d = Math.min(1, Math.max(0, f)) * TOT;
+    if (d <= row) return [X0 + d, Y[0]]; d -= row;
+    if (d <= loop) { const a = -Math.PI / 2 + d / R; return [X1 + R * Math.cos(a), Y[0] + R + R * Math.sin(a)]; } d -= loop;
+    if (d <= row) return [X1 - d, Y[1]]; d -= row;
+    if (d <= loop) { const a = -Math.PI / 2 - d / R; return [X0 + R * Math.cos(a), Y[1] + R + R * Math.sin(a)]; } d -= loop;
+    return [X0 + Math.min(d, row), Y[2]]; };
+  const D = `M${X0} ${Y[0]} H${X1} A${R} ${R} 0 0 1 ${X1} ${Y[1]} H${X0} A${R} ${R} 0 0 0 ${X0} ${Y[2]} H${X1}`;
+  const total = uid => S.runs.filter(r => r.uid === uid).reduce((a, r) => a + (r.miles || 0), 0);
+  const mine = myTotal(), f = Math.min(1, mine / WORKSHOP_GOAL);
+  const [ex, ey] = pt(f), [sx, sy] = pt(1);
+  const ticks = [20, 40, 60, 80, 100].map(m => { const [x, y] = pt(m / WORKSHOP_GOAL);
+    return `<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="4" fill="#f6d27a" stroke="#7a4a22" stroke-width="1.5"/><text x="${x.toFixed(1)}" y="${(y - 9).toFixed(1)}" text-anchor="middle" class="wk-tick">${m}</text>`; }).join('');
+  const [ux, uy] = pt(WORKSHOP_UNLOCK / WORKSHOP_GOAL);
+  const fids = friendIds();
+  const friends = S.users.filter(u => fids.has(u.uid)).map(u => { const [x, y] = pt(total(u.uid) / WORKSHOP_GOAL);
+    return `<g><circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="9" fill="${colorFor(u.uid)}" stroke="#fff" stroke-width="2"/><text x="${x.toFixed(1)}" y="${(y + 3.5).toFixed(1)}" text-anchor="middle" class="ini">${esc(u.username[0] || '?').toUpperCase()}</text><title>${esc(u.username)}: ${num(total(u.uid))} mi</title></g>`; }).join('');
+  const lights = Array.from({ length: 15 }, (_, i) => { const x = 14 + i * 22, y = 20 + (i % 2) * 6; const c = ['#ff5a5a', '#ffd34d', '#5fe08a', '#6fb6ff', '#d38bff'][i % 5];
+    return `<circle cx="${x}" cy="${y}" r="3.6" fill="${c}" class="tw" style="animation-delay:${(i % 5) * 0.3}s"/>`; }).join('');
+  const left = Math.max(0, WORKSHOP_GOAL - mine);
+  return `<div class="card map-card wk-card">
+    <svg viewBox="0 0 340 300" class="pole-map wk-map" role="img" aria-label="Santa's Workshop: ${num(mine)} of ${WORKSHOP_GOAL} miles">
+      <defs>
+        <linearGradient id="wkwall" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#7d1420"/><stop offset="1" stop-color="#a51d2b"/></linearGradient>
+        <linearGradient id="wkfloor" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#c88a52"/><stop offset="1" stop-color="#9c6332"/></linearGradient>
+        <pattern id="wkpaper" width="16" height="16" patternUnits="userSpaceOnUse"><rect width="16" height="16" fill="none"/><path d="M0 8h16M8 0v16" stroke="#ffffff" stroke-opacity=".07" stroke-width="2"/></pattern>
+      </defs>
+      <rect width="340" height="300" rx="14" fill="url(#wkfloor)"/>
+      ${[110, 150, 190, 230, 270].map(y => `<path d="M0 ${y}H340" stroke="#7a4a22" stroke-opacity=".25"/>`).join('')}
+      <path d="M0 14 Q0 0 14 0 H326 Q340 0 340 14 V96 H0 Z" fill="url(#wkwall)"/>
+      <rect x="0" y="0" width="340" height="96" fill="url(#wkpaper)"/>
+      <path d="M0 18 Q24 32 44 22 T88 24 T132 22 T176 24 T220 22 T264 24 T308 22 T340 20" stroke="#1f6a47" stroke-width="7" fill="none" stroke-linecap="round"/>
+      ${lights}
+      <g><rect x="34" y="40" width="54" height="40" rx="6" fill="#bfe0f2" stroke="#f6d27a" stroke-width="4"/><path d="M61 40v40M34 60h54" stroke="#f6d27a" stroke-width="3"/><text x="44" y="57" class="wk-snow">❄</text><text x="66" y="76" class="wk-snow">❄</text></g>
+      <g><rect x="252" y="40" width="54" height="40" rx="6" fill="#bfe0f2" stroke="#f6d27a" stroke-width="4"/><path d="M279 40v40M252 60h54" stroke="#f6d27a" stroke-width="3"/><text x="262" y="57" class="wk-snow">❄</text><text x="284" y="76" class="wk-snow">❄</text></g>
+      <rect x="112" y="38" width="116" height="34" rx="8" fill="#f6d27a" stroke="#7a4a22" stroke-width="2"/>
+      <text x="170" y="53" text-anchor="middle" class="wk-sign">SANTA'S</text><text x="170" y="66" text-anchor="middle" class="wk-sign">WORKSHOP</text>
+      <path d="${D}" fill="none" stroke="#5a3a22" stroke-width="15" stroke-linecap="round" stroke-linejoin="round"/>
+      <path d="${D}" fill="none" stroke="#fff" stroke-width="11" stroke-linecap="round" stroke-linejoin="round"/>
+      <path d="${D}" fill="none" stroke="#e0313d" stroke-width="11" stroke-dasharray="7 7" class="wk-belt"/>
+      <path d="${D}" fill="none" stroke="#2f9e55" stroke-width="5" stroke-linecap="round" pathLength="1000" stroke-dasharray="${(f * 1000).toFixed(1)} 1000" opacity=".9"/>
+      ${ticks}
+      <text x="${ux.toFixed(1)}" y="${(uy - 12).toFixed(1)}" text-anchor="middle" class="wk-tick">🔓 53.5</text>
+      <text x="${X0 - 4}" y="${Y[0] - 14}" class="wk-tick">START</text>
+      <text x="200" y="${Y[0] + 26}" class="wk-deco">🧝</text><text x="222" y="${Y[0] + 26}" class="wk-deco sm">🧸</text>
+      <text x="96" y="${Y[1] + 26}" class="wk-deco">🧝</text><text x="118" y="${Y[1] + 26}" class="wk-deco sm">🪀</text>
+      <text x="150" y="${Y[0] + 26}" class="wk-deco sm">🔨</text>
+      <text x="262" y="${Y[1] + 30}" class="wk-deco">🧝</text><text x="240" y="${Y[1] + 30}" class="wk-deco sm">🚂</text>
+      <text x="120" y="${Y[2] + 30}" class="wk-deco">🧝</text><text x="142" y="${Y[2] + 30}" class="wk-deco sm">🎨</text>
+      <text x="${(sx + 6).toFixed(1)}" y="${(sy + 10).toFixed(1)}" text-anchor="middle" class="wk-sack">🎁</text>
+      <text x="${(sx - 4).toFixed(1)}" y="${(sy + 34).toFixed(1)}" text-anchor="middle" class="wk-tick">TOY SACK · 120</text>
+      ${friends}
+      <circle cx="${ex.toFixed(1)}" cy="${ey.toFixed(1)}" r="16" fill="#fff" stroke="#2f9e55" stroke-width="3"/>
+      <text x="${ex.toFixed(1)}" y="${(ey + 7).toFixed(1)}" text-anchor="middle" class="deer">🧝</text>
+    </svg>
+    <div class="map-cap">${left > 0 ? `<b>${num(mine)} of ${WORKSHOP_GOAL} mi</b> · ${num(left)} mi to fill the toy sack` : `<b>The toy sack is full! You're an honorary elf 🎉</b>`}</div>
+    <div class="map-note">You found the secret workshop by passing ${WORKSHOP_UNLOCK} miles. Keep logging extra miles!</div>
   </div>`;
 }
 
