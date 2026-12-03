@@ -1,0 +1,15 @@
+{
+  "name": "Jingle Jog",
+  "short_name": "Jingle Jog",
+  "description": "A running advent calendar for you and your friends.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#0e3b2c",
+  "theme_color": "#0e3b2c",
+  "icons": [
+    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

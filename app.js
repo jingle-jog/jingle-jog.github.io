@@ -1,0 +1,567 @@
+// Jingle Jog — advent running calendar for you and your friends
+const CFG = window.JJ_CONFIG || {};
+
+// ---------- calendar data ----------
+const MILES = [1, 3, 1, 2, 3.5, 1, 2.5, 1, 4.5, 2, 1, 3, 1, 5, 2, 2.5, 1, 3.5, 1, 6, 2, 3, 1, 3];
+const PLANS = {
+  classic: { name: 'Classic', mult: 1, em: '🎄', blurb: 'The advent calendar miles' }
+};
+const milesFor = day => MILES[day - 1];
+const num = m => String(Math.round(m * 10) / 10);
+const planTotal = () => MILES.reduce((a, m) => a + m, 0);
+
+// ---------- dates ----------
+function nowDate() {
+  const p = new URLSearchParams(location.search).get('today'); // ?today=2026-12-10 for testing
+  if (p) { const [y, m, d] = p.split('-').map(Number); return new Date(y, m - 1, d, 12); }
+  return new Date();
+}
+const YEAR = CFG.adventYear || nowDate().getFullYear();
+function advent() {
+  const n = nowDate();
+  if (n.getFullYear() < YEAR || (n.getFullYear() === YEAR && n.getMonth() < 11)) return { status: 'before', day: 0 };
+  if (n.getFullYear() > YEAR || n.getDate() > 24) return { status: 'after', day: 24 };
+  return { status: 'during', day: n.getDate() };
+}
+const dayDate = d => new Date(YEAR, 11, d);
+const WD = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+const WDL = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+const dayLabel = d => `${WD[dayDate(d).getDay()]}, Dec ${d}`;
+
+// ---------- small helpers ----------
+const $ = (s, el = document) => el.querySelector(s);
+const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const COLORS = ['#c8202f', '#17513d', '#d98a1c', '#2c6fb3', '#8a3fa8', '#1f8a7a', '#b5476b', '#5b6b1f'];
+const colorFor = name => { let h = 0; for (const c of String(name)) h = (h * 31 + c.charCodeAt(0)) >>> 0; return COLORS[h % COLORS.length]; };
+function ago(ts) {
+  const s = Math.max(1, Math.round((Date.now() - ts) / 1000));
+  if (s < 60) return 'just now';
+  if (s < 3600) return Math.floor(s / 60) + 'm';
+  if (s < 86400) return Math.floor(s / 3600) + 'h';
+  return Math.floor(s / 86400) + 'd';
+}
+function toast(msg) {
+  const t = $('#toast'); t.textContent = msg; t.classList.add('show');
+  clearTimeout(toast._t); toast._t = setTimeout(() => t.classList.remove('show'), 2600);
+}
+function confetti() {
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  const cols = ['#c8202f', '#fff', '#2f9e55', '#f2b84b'];
+  for (let i = 0; i < 60; i++) {
+    const c = document.createElement('div'); c.className = 'confetti';
+    c.style.left = Math.random() * 100 + 'vw'; c.style.background = cols[i % 4];
+    c.style.animationDelay = Math.random() * .5 + 's'; c.style.animationDuration = 1.4 + Math.random() + 's';
+    document.body.appendChild(c); setTimeout(() => c.remove(), 3000);
+  }
+}
+(function snow() {
+  const box = $('#snow');
+  for (let i = 0; i < 28; i++) {
+    const f = document.createElement('div'); f.className = 'flake';
+    const s = 3 + Math.random() * 4; f.style.width = f.style.height = s + 'px';
+    f.style.left = Math.random() * 100 + 'vw';
+    f.style.animationDuration = 9 + Math.random() * 10 + 's';
+    f.style.animationDelay = -Math.random() * 18 + 's';
+    box.appendChild(f);
+  }
+})();
+
+// Shrink a photo so it fits in the database (about 100–250 KB)
+function compressImage(file) {
+  return new Promise((resolve, reject) => {
+    const url = URL.createObjectURL(file); const img = new Image();
+    img.onload = () => {
+      const max = 1000; let { width: w, height: h } = img;
+      const k = Math.min(1, max / Math.max(w, h)); w = Math.round(w * k); h = Math.round(h * k);
+      const cv = document.createElement('canvas'); cv.width = w; cv.height = h;
+      cv.getContext('2d').drawImage(img, 0, 0, w, h); URL.revokeObjectURL(url);
+      let q = .75, out = cv.toDataURL('image/jpeg', q);
+      while (out.length > 700000 && q > .3) { q -= .1; out = cv.toDataURL('image/jpeg', q); }
+      resolve(out);
+    };
+    img.onerror = () => reject(new Error("Couldn't read that photo."));
+    img.src = url;
+  });
+}
+
+// ---------- backend: Firebase ----------
+const FB = 'https://www.gstatic.com/firebasejs/10.12.2/';
+const emailFor = u => `${u.toLowerCase()}@jinglejog.app`; // never emailed; just lets Firebase use usernames
+
+async function firebaseBackend(cfg) {
+  const [{ initializeApp }, A, F] = await Promise.all([
+    import(FB + 'firebase-app.js'), import(FB + 'firebase-auth.js'), import(FB + 'firebase-firestore.js')
+  ]);
+  const app = initializeApp(cfg); const auth = A.getAuth(app); const db = F.getFirestore(app);
+  await A.setPersistence(auth, A.browserLocalPersistence);
+  const getProfile = async uid => { const s = await F.getDoc(F.doc(db, 'users', uid)); return s.exists() ? { uid, ...s.data() } : null; };
+  const nice = e => {
+    const c = (e && e.code) || '';
+    if (c.includes('email-already-in-use')) return 'That username is taken.';
+    if (c.includes('invalid-credential') || c.includes('wrong-password') || c.includes('user-not-found')) return 'Wrong username or password.';
+    if (c.includes('weak-password')) return 'Password needs at least 6 characters.';
+    if (c.includes('too-many-requests')) return 'Too many tries. Wait a minute and try again.';
+    if (c.includes('network')) return 'No connection. Check your internet.';
+    return e.message || 'Something went wrong.';
+  };
+  return {
+    mode: 'firebase',
+    onAuth(cb) {
+      A.onAuthStateChanged(auth, async u => {
+        if (!u) return cb(null);
+        try { const p = await getProfile(u.uid); if (p) cb(p); } catch (e) { cb(null); }
+      });
+    },
+    async signUp(username, password, invite, plan) {
+      let cred;
+      try { cred = await A.createUserWithEmailAndPassword(auth, emailFor(username), password); }
+      catch (e) { throw new Error(nice(e)); }
+      try {
+        await F.setDoc(F.doc(db, 'users', cred.user.uid), { username, plan, invite: invite || '', createdAt: Date.now() });
+      } catch (e) {
+        await cred.user.delete().catch(() => {});
+        throw new Error(CFG.requireInvite ? "That invite code isn't right." : nice(e));
+      }
+      return getProfile(cred.user.uid);
+    },
+    async signIn(username, password) {
+      try { const c = await A.signInWithEmailAndPassword(auth, emailFor(username), password); return getProfile(c.user.uid); }
+      catch (e) { throw new Error(nice(e)); }
+    },
+    signOut: () => A.signOut(auth),
+    setPlan: (uid, plan) => F.updateDoc(F.doc(db, 'users', uid), { plan }),
+    subscribe(cb) {
+      const data = { users: [], runs: [], comments: [] };
+      const map = s => s.docs.map(d => ({ id: d.id, ...d.data() }));
+      const offs = [
+        F.onSnapshot(F.collection(db, 'users'), s => { data.users = map(s).map(u => ({ ...u, uid: u.id })); cb({ ...data }); }),
+        F.onSnapshot(F.collection(db, 'runs'), s => { data.runs = map(s); cb({ ...data }); }),
+        F.onSnapshot(F.collection(db, 'comments'), s => { data.comments = map(s); cb({ ...data }); })
+      ];
+      return () => offs.forEach(f => f());
+    },
+    async saveRun(r) {
+      const id = `${r.uid}_${r.day}`;
+      if (r.photo) await F.setDoc(F.doc(db, 'photos', id), { uid: r.uid, data: r.photo });
+      else await F.deleteDoc(F.doc(db, 'photos', id)).catch(() => {});
+      await F.setDoc(F.doc(db, 'runs', id), {
+        uid: r.uid, username: r.username, day: r.day, miles: r.miles, caption: r.caption || '',
+        hasPhoto: !!r.photo, createdAt: Date.now()
+      });
+    },
+    async deleteRun(id) {
+      await F.deleteDoc(F.doc(db, 'photos', id)).catch(() => {});
+      await F.deleteDoc(F.doc(db, 'runs', id));
+    },
+    async getPhoto(id) { const s = await F.getDoc(F.doc(db, 'photos', id)); return s.exists() ? s.data().data : null; },
+    addComment: (runId, c) => F.addDoc(F.collection(db, 'comments'), { runId, ...c, createdAt: Date.now() })
+  };
+}
+
+// ---------- backend: demo (this device only) ----------
+function demoBackend() {
+  const KEY = 'jj-demo-v1', SKEY = 'jj-demo-session';
+  const listeners = new Set(); let authCb = () => {};
+  let db = null; try { db = JSON.parse(localStorage.getItem(KEY)); } catch (e) {}
+  if (!db) db = seed();
+  function seed() {
+    const today = Math.max(advent().day, 1);
+    const friends = [['holly', 'classic'], ['rudy', 'classic'], ['noel', 'classic'], ['ivy', 'classic'], ['jasper', 'classic']];
+    const caps = ['Frosty but done ❄️', 'Hot cocoa earned ☕️', 'Legs = jingle bells', 'Treadmill counts!', 'Ran past the tree lot 🎄', 'Sleigh-ed it', ''];
+    const d = { users: {}, runs: {}, comments: {}, photos: {} };
+    friends.forEach(([n, plan], i) => {
+      d.users['u-' + n] = { username: n, plan, password: 'demo' };
+      for (let day = 1; day <= today; day++) {
+        const skip = (day + i) % 4 === 0 || (day === today && i % 2 === 1);
+        if (skip) continue;
+        const id = `u-${n}_${day}`;
+        d.runs[id] = { id, uid: 'u-' + n, username: n, day, miles: milesFor(day, plan), caption: caps[(day + i) % caps.length], hasPhoto: false, createdAt: Date.now() - (today - day) * 86400000 - i * 3600000 };
+      }
+    });
+    const first = Object.keys(d.runs).sort((a, b) => d.runs[b].createdAt - d.runs[a].createdAt)[0];
+    if (first) d.comments.c1 = { id: 'c1', runId: first, uid: 'u-holly', username: 'holly', text: 'Go go go! 🦌', createdAt: Date.now() - 1800000 };
+    return d;
+  }
+  const persist = () => { try { localStorage.setItem(KEY, JSON.stringify(db)); } catch (e) { toast('Demo storage is full'); } };
+  const snap = () => ({
+    users: Object.entries(db.users).map(([uid, u]) => ({ uid, username: u.username, plan: u.plan })),
+    runs: Object.values(db.runs), comments: Object.values(db.comments)
+  });
+  const emit = () => { persist(); const s = snap(); listeners.forEach(f => f(s)); };
+  const profile = uid => db.users[uid] ? { uid, username: db.users[uid].username, plan: db.users[uid].plan } : null;
+  const wait = v => new Promise(r => setTimeout(() => r(v), 120));
+  return {
+    mode: 'demo',
+    onAuth(cb) { authCb = cb; cb(profile(localStorage.getItem(SKEY))); },
+    async signUp(username, password, invite, plan) {
+      const uid = 'u-' + username.toLowerCase();
+      if (db.users[uid]) throw new Error('That username is taken.');
+      if (password.length < 6) throw new Error('Password needs at least 6 characters.');
+      db.users[uid] = { username, plan, password }; emit();
+      localStorage.setItem(SKEY, uid); return wait(profile(uid));
+    },
+    async signIn(username, password) {
+      const uid = 'u-' + username.toLowerCase(); const u = db.users[uid];
+      if (!u || u.password !== password) throw new Error('Wrong username or password. (Demo friends use "demo")');
+      localStorage.setItem(SKEY, uid); return wait(profile(uid));
+    },
+    async signOut() { localStorage.removeItem(SKEY); authCb(null); },
+    async setPlan(uid, plan) { db.users[uid].plan = plan; emit(); },
+    subscribe(cb) { listeners.add(cb); cb(snap()); return () => listeners.delete(cb); },
+    async saveRun(r) {
+      const id = `${r.uid}_${r.day}`;
+      if (r.photo) db.photos[id] = r.photo; else delete db.photos[id];
+      db.runs[id] = { id, uid: r.uid, username: r.username, day: r.day, miles: r.miles, caption: r.caption || '', hasPhoto: !!r.photo, createdAt: Date.now() };
+      emit(); return wait();
+    },
+    async deleteRun(id) { delete db.runs[id]; delete db.photos[id]; emit(); },
+    async getPhoto(id) { return db.photos[id] || null; },
+    async addComment(runId, c) { const id = 'c' + Date.now(); db.comments[id] = { id, runId, ...c, createdAt: Date.now() }; emit(); },
+    reset() { localStorage.removeItem(KEY); localStorage.removeItem(SKEY); location.reload(); }
+  };
+}
+
+// ---------- app state ----------
+let api;
+const S = { profile: null, users: [], runs: [], comments: [], tab: 'today', authMode: 'signin', signupPlan: 'classic', loaded: false };
+const drafts = {};
+const photoCache = {};
+let unsub = null;
+
+const myRuns = () => S.runs.filter(r => S.profile && r.uid === S.profile.uid);
+const myRunFor = d => myRuns().find(r => r.day === d);
+
+async function boot() {
+  const ready = CFG.firebase && CFG.firebase.apiKey && !/^PASTE/.test(CFG.firebase.apiKey);
+  try { api = ready ? await firebaseBackend(CFG.firebase) : demoBackend(); }
+  catch (e) { $('#app').innerHTML = `<div class="spinner">Couldn't connect to Firebase.<br>Check config.js.</div>`; console.error(e); return; }
+  api.onAuth(p => setProfile(p));
+}
+function setProfile(p) {
+  S.profile = p;
+  if (unsub) { unsub(); unsub = null; }
+  if (p) {
+    S.loaded = false;
+    unsub = api.subscribe(d => {
+      Object.assign(S, d, { loaded: true });
+      const me = S.users.find(u => u.uid === S.profile.uid); if (me) S.profile = { ...S.profile, ...me };
+      render();
+    });
+  }
+  render();
+}
+
+// ---------- icons ----------
+const ICON = {
+  today: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2l3 5h-2l3 5h-2l3 5H7l3-5H8l3-5H9z"/><path d="M12 17v4"/></svg>',
+  feed: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="3"/><circle cx="9" cy="10" r="2"/><path d="M21 16l-5-5-8 9"/></svg>',
+  progress: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M3 10h18M8 3v4M16 3v4"/><path d="M8.5 15l2 2 4-4"/></svg>',
+  gear: '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 00.3 1.8l.1.1a2 2 0 11-2.8 2.8l-.1-.1a1.7 1.7 0 00-1.8-.3 1.7 1.7 0 00-1 1.5V21a2 2 0 11-4 0v-.1a1.7 1.7 0 00-1.1-1.5 1.7 1.7 0 00-1.8.3l-.1.1a2 2 0 11-2.8-2.8l.1-.1a1.7 1.7 0 00.3-1.8 1.7 1.7 0 00-1.5-1H3a2 2 0 110-4h.1a1.7 1.7 0 001.5-1.1 1.7 1.7 0 00-.3-1.8l-.1-.1a2 2 0 112.8-2.8l.1.1a1.7 1.7 0 001.8.3H9a1.7 1.7 0 001-1.5V3a2 2 0 114 0v.1a1.7 1.7 0 001 1.5 1.7 1.7 0 001.8-.3l.1-.1a2 2 0 112.8 2.8l-.1.1a1.7 1.7 0 00-.3 1.8V9a1.7 1.7 0 001.5 1H21a2 2 0 110 4h-.1a1.7 1.7 0 00-1.5 1z"/></svg>',
+  coal: '<svg width="38" height="34" viewBox="0 0 38 34"><path d="M6 12 L13 4 L24 3 L33 9 L36 20 L30 30 L17 32 L6 28 L2 19 Z" fill="#2b2b30" stroke="#fff" stroke-width="2.5" stroke-linejoin="round"/><path d="M11 9 L17 7 M27 22 L31 18" stroke="#55555e" stroke-width="2" stroke-linecap="round"/><path d="M11 14 L16 16 M27 14 L22 16" stroke="#fff" stroke-width="2" stroke-linecap="round"/><circle cx="14.5" cy="18.5" r="2" fill="#fff"/><circle cx="23.5" cy="18.5" r="2" fill="#fff"/><path d="M14 26 Q19 22 24 26" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round"/><circle cx="10.5" cy="22.5" r="1.6" fill="#e05656" opacity=".7"/><circle cx="27.5" cy="22.5" r="1.6" fill="#e05656" opacity=".7"/></svg>',
+  cane: '<svg width="24" height="40" viewBox="0 0 24 40"><path d="M7 37V13a6 6 0 0112 0v3" fill="none" stroke="#9b1a1a" stroke-width="8.5" stroke-linecap="round"/><path d="M7 37V13a6 6 0 0112 0v3" fill="none" stroke="#fff" stroke-width="6" stroke-linecap="round"/><path d="M7 37V13a6 6 0 0112 0v3" fill="none" stroke="#d42a2a" stroke-width="6" stroke-dasharray="3.2 3.2"/></svg>'
+};
+
+// ---------- render ----------
+function render() {
+  const app = $('#app');
+  // keep typed comment + focus across live updates
+  const focused = document.activeElement && document.activeElement.id;
+  const sel = focused && document.activeElement.selectionStart;
+
+  if (!S.profile) { app.innerHTML = authView(); return; }
+  app.innerHTML = `
+    ${api.mode === 'demo' ? '<div class="demo-banner">DEMO MODE · data stays on this device · see README to go live</div>' : ''}
+    <header class="top">
+      <div class="logo">Jingle Jog<small>${S.tab === 'today' ? 'Today' : S.tab === 'feed' ? 'The Sleigh Feed' : 'My Progress'}</small></div>
+      <button class="icon-btn" data-act="settings" aria-label="Settings">${ICON.gear}</button>
+    </header>
+    <main>${!S.loaded ? '<div class="empty">Loading…</div>' : S.tab === 'today' ? todayView() : S.tab === 'feed' ? feedView() : progressView()}</main>
+    <nav class="tabs"><div class="inner">
+      ${[['today', 'Today'], ['feed', 'Feed'], ['progress', 'My Progress']].map(([k, l]) =>
+        `<button class="${S.tab === k ? 'on' : ''}" data-tab="${k}">${ICON[k]}${l}</button>`).join('')}
+    </div></nav>`;
+  if (S.tab === 'feed') loadPhotos();
+  if (focused) { const el = document.getElementById(focused); if (el) { el.focus(); try { el.setSelectionRange(sel, sel); } catch (e) {} } }
+}
+
+function authView() {
+  const up = S.authMode === 'signup';
+  return `<div class="auth">
+    <div class="logo">Jingle Jog</div>
+    <div class="tag">24 days · 24 jogs · one merry crew</div>
+    <div class="panel">
+      <div class="seg">
+        <button class="${!up ? 'on' : ''}" data-auth="signin">Sign in</button>
+        <button class="${up ? 'on' : ''}" data-auth="signup">Create account</button>
+      </div>
+      <form id="auth-form" autocomplete="on">
+        <div class="field"><label>Username</label><input name="username" autocapitalize="none" autocorrect="off" spellcheck="false" autocomplete="username" required></div>
+        <div class="field"><label>Password</label><input name="password" type="password" autocomplete="${up ? 'new-password' : 'current-password'}" required ${up ? 'minlength="6"' : ''}></div>
+        ${up && api.mode === 'firebase' && CFG.requireInvite ? `<div class="field"><label>Invite code</label><input name="invite" autocapitalize="characters" autocorrect="off" required placeholder="From whoever invited you"></div>` : ''}
+        <div class="err" id="auth-err"></div>
+        <button class="btn btn-green" type="submit">${up ? 'Join the jog 🎄' : 'Sign in'}</button>
+      </form>
+      ${api.mode === 'demo' ? `<div class="demo-note">Demo mode: create any account, or sign in as <b>holly</b> / <b>demo</b>.</div>` : `<div class="demo-note">No email needed. Remember your password — ask the organizer if you forget it.</div>`}
+    </div>
+  </div>`;
+}
+
+function planCards(current, act) {
+  return `<div class="plans">${Object.entries(PLANS).map(([k, p]) => `
+    <button type="button" class="plan-card ${current === k ? 'on' : ''}" data-act="${act}" data-plan="${k}">
+      <span class="em">${p.em}</span><span><b>${p.name}</b><span>${p.blurb} · ${num(planTotal(k))} mi total</span></span>
+    </button>`).join('')}</div>`;
+}
+
+function todayView() {
+  const A = advent(); const plan = 'classic';
+  let hero;
+  if (A.status === 'before') {
+    const days = Math.ceil((dayDate(1) - nowDate()) / 86400000);
+    hero = `<div class="card hero"><div class="day">Countdown</div><div class="miles">${days}<span> days</span></div><div>until Day 1 · ${num(milesFor(1, plan))} mi</div></div>`;
+  } else if (A.status === 'after') {
+    const done = myRuns().length;
+    hero = `<div class="card hero"><div class="day">Advent complete 🎁</div><div class="miles">${done}<span>/24 days</span></div><div>${num(myRuns().reduce((a, r) => a + r.miles, 0))} miles jogged. Merry Christmas!</div>
+      <button class="link-btn" data-act="log">Log a missed day</button></div>`;
+  } else {
+    const d = A.day; const mine = myRunFor(d);
+    hero = `<div class="card hero">
+      <div class="day">DAY ${d} · ${WDL[dayDate(d).getDay()].toUpperCase()}, DEC ${d}</div>
+      <div class="miles">${num(milesFor(d, plan))}<span> mi</span></div>
+      ${mine ? `<div class="done-badge">✓ Jogged today. Nice work!</div>` : `<button class="btn btn-white" data-act="log" data-day="${d}">Log today's jog</button>`}
+      <button class="link-btn" data-act="log" data-day="${mine ? d : Math.max(1, d - 1)}">${mine ? 'Edit today or log another day' : 'Log a past day'}</button>
+    </div>`;
+  }
+
+  // today's stats
+  const statDay = A.status === 'before' ? 0 : A.day;
+  const total = S.users.length;
+  const doneUids = new Set(S.runs.filter(r => r.day === statDay).map(r => r.uid));
+  const doneN = S.users.filter(u => doneUids.has(u.uid)).length;
+  const pct = total ? Math.round(doneN / total * 100) : 0;
+  const pos = p => Math.min(96, Math.max(4, p));
+  const chips = S.users.slice().sort((a, b) => (doneUids.has(b.uid) - doneUids.has(a.uid)) || a.username.localeCompare(b.username))
+    .map(u => `<span class="chip ${doneUids.has(u.uid) ? 'done' : 'not'}">${doneUids.has(u.uid) ? '✓ ' : ''}${esc(u.username)}</span>`).join('');
+
+  const stats = `<h2>Today's stats${A.status === 'after' ? ' · Day 24' : ''}</h2>
+    <div class="card">
+      <div class="stat-head"><b>${doneN} of ${total}</b><span>joggers done${statDay ? ` · Day ${statDay}` : ''}</span></div>
+      <div class="bar-row">
+        <div class="bar-label"><span>🍬 Jogged</span><span>${pct}%</span></div>
+        <div class="track"><div class="fill cane" style="width:${pct}%"></div><div class="thumb" style="left:${pos(pct)}%">${ICON.cane}</div></div>
+      </div>
+      <div class="bar-row">
+        <div class="bar-label"><span>🪨 Not yet <em>· the grinch is winning</em></span><span>${100 - pct}%</span></div>
+        <div class="track"><div class="fill grinch" style="width:${100 - pct}%"></div><div class="thumb" style="left:${pos(100 - pct)}%">${ICON.coal}</div></div>
+      </div>
+      <div class="chips">${chips}</div>
+    </div>`;
+
+  // my quick numbers
+  const elapsed = A.day;
+  const myDone = myRuns().filter(r => r.day <= elapsed).length;
+  const miles = myRuns().reduce((a, r) => a + (r.miles || 0), 0);
+  let streak = 0; for (let d = elapsed; d >= 1; d--) { if (myRunFor(d)) streak++; else if (d === elapsed && A.status === 'during') continue; else break; }
+  const mini = `<h2>You</h2><div class="mini">
+    <div><b>${myDone}/${elapsed || 0}</b><span>Days</span></div>
+    <div><b>${num(miles)}</b><span>Miles</span></div>
+    <div><b>${streak}🔥</b><span>Streak</span></div></div>`;
+
+  return hero + stats + mini;
+}
+
+function progressView() {
+  const A = advent(); const plan = 'classic';
+  const first = dayDate(1).getDay();
+  let cells = WD.map(w => `<div class="wd">${w[0]}</div>`).join('');
+  for (let i = 0; i < first; i++) cells += '<div></div>';
+  let missed = 0, done = 0;
+  for (let d = 1; d <= 24; d++) {
+    const run = myRunFor(d);
+    let cls = 'future';
+    if (run) { cls = 'done'; done++; }
+    else if (d < A.day || (A.status === 'after')) { cls = 'missed'; missed++; }
+    else if (d === A.day && A.status === 'during') cls = 'today';
+    const canLog = A.status !== 'before' && d <= A.day;
+    const tag = canLog ? 'button' : 'div';
+    cells += `<${tag} class="cell ${cls}" ${canLog ? `data-act="log" data-day="${d}"` : ''}><span class="d">${d}</span><span class="m">${run ? '✓ ' : ''}${num(milesFor(d, plan))} mi</span></${tag}>`;
+  }
+  cells += `<div class="cell xmas"><span class="d">25</span><span class="m">🎄</span></div>`;
+  const miles = myRuns().reduce((a, r) => a + (r.miles || 0), 0);
+  return `<div class="mini">
+      <div><b style="color:var(--done)">${done}</b><span>Jogged</span></div>
+      <div><b style="color:var(--miss)">${missed}</b><span>Missed</span></div>
+      <div><b>${num(miles)}</b><span>of ${num(planTotal(plan))} mi</span></div>
+    </div>
+    <h2>December ${YEAR}</h2>
+    <div class="card"><div class="cal">${cells}</div>
+      <div class="legend"><span><i style="background:var(--done)"></i>Jogged</span><span><i style="background:var(--miss)"></i>Missed</span><span><i style="border:2px solid var(--gold)"></i>Today</span></div>
+    </div>
+    <p style="text-align:center;color:var(--muted);font-weight:700;font-size:14px;margin-top:14px">Tap a red day to log a run you forgot.</p>`;
+}
+
+function feedView() {
+  const runs = S.runs.slice().sort((a, b) => b.createdAt - a.createdAt);
+  if (!runs.length) return `<div class="empty"><div class="big">🦌</div>No jogs yet. Be the first to log one!</div>`;
+  return runs.map(r => {
+    const cmts = S.comments.filter(c => c.runId === r.id).sort((a, b) => a.createdAt - b.createdAt);
+    return `<article class="post">
+      <div class="post-head">
+        <div class="av" style="background:${colorFor(r.username)}">${esc(r.username[0] || '?').toUpperCase()}</div>
+        <div><div class="who">${esc(r.username)}</div><div class="meta">Day ${r.day} · ${ago(r.createdAt)}</div></div>
+        <span class="pill">✓ ${num(r.miles)} mi</span>
+      </div>
+      ${r.hasPhoto ? `<div class="photo" data-photo="${esc(r.id)}">Loading photo…</div>` : ''}
+      ${r.caption ? `<div class="caption"><b>${esc(r.username)}</b> ${esc(r.caption)}</div>` : ''}
+      <div class="comments">${cmts.map(c => `<div class="cmt"><b>${esc(c.username)}</b> ${esc(c.text)}<span class="t">${ago(c.createdAt)}</span></div>`).join('')}</div>
+      <form class="cform" data-run="${esc(r.id)}">
+        <input id="c-${esc(r.id)}" maxlength="300" placeholder="Add a comment…" value="${esc(drafts[r.id] || '')}" autocomplete="off">
+        <button type="submit">Post</button>
+      </form>
+    </article>`;
+  }).join('');
+}
+
+function loadPhotos() {
+  document.querySelectorAll('[data-photo]').forEach(async el => {
+    const id = el.dataset.photo;
+    const show = src => { el.innerHTML = src ? `<img src="${src}" alt="Run photo" loading="lazy">` : 'Photo unavailable'; };
+    if (id in photoCache) return show(photoCache[id]);
+    try { photoCache[id] = await api.getPhoto(id); } catch (e) { photoCache[id] = null; }
+    if (document.body.contains(el)) show(photoCache[id]);
+  });
+}
+
+// ---------- sheets ----------
+function openSheet(html, onMount) {
+  const root = $('#sheet-root');
+  root.innerHTML = `<div class="scrim"></div><div class="sheet"><div class="grab"></div>${html}</div>`;
+  requestAnimationFrame(() => { $('.scrim', root).classList.add('show'); $('.sheet', root).classList.add('show'); });
+  $('.scrim', root).onclick = closeSheet;
+  if (onMount) onMount($('.sheet', root));
+}
+function closeSheet() {
+  const root = $('#sheet-root'); const sh = $('.sheet', root); if (!sh) return;
+  sh.classList.remove('show'); $('.scrim', root).classList.remove('show');
+  setTimeout(() => { root.innerHTML = ''; }, 300);
+}
+
+function openLog(startDay) {
+  const A = advent();
+  if (A.status === 'before') return toast('The calendar starts Dec 1!');
+  const maxDay = A.day; const plan = 'classic';
+  let day = Math.min(maxDay, Math.max(1, startDay || maxDay));
+  let photo = null;
+  const opts = [];
+  for (let d = 1; d <= maxDay; d++) opts.push(`<div class="opt" data-d="${d}">${dayLabel(d)}${d === maxDay && A.status === 'during' ? ' · Today' : ''}${myRunFor(d) ? '<span class="ok">✓</span>' : ''}</div>`);
+  openSheet(`
+    <h3>Log a jog</h3>
+    <p class="sub">Spin the wheel to pick the day.</p>
+    <div class="wheel-wrap"><div class="wheel-hl"></div><div class="wheel"><div class="pad"></div>${opts.join('')}<div class="pad"></div></div></div>
+    <div class="req"><span id="req-day"></span><b id="req-mi"></b></div>
+    <div class="warn hidden" id="req-warn">You already logged this day. Saving replaces it.</div>
+    <div class="field"><label>Photo</label>
+      <label class="photo-pick" id="pick"><input type="file" accept="image/*" id="photo-in"><span id="pick-txt">📸 Tap to add a photo</span></label></div>
+    <div class="field"><label>Comment</label><textarea id="cap" maxlength="300" placeholder="How'd it go?"></textarea></div>
+    <button class="btn btn-green" id="save-run">I did it! 🎉</button>
+    <button class="btn btn-ghost hidden" id="del-run" style="margin-top:10px">Remove this day's log</button>
+  `, sheet => {
+    const wheel = $('.wheel', sheet);
+    const H = 44;
+    const update = () => {
+      sheet.querySelectorAll('.opt').forEach(o => o.classList.toggle('sel', +o.dataset.d === day));
+      $('#req-day', sheet).textContent = dayLabel(day);
+      $('#req-mi', sheet).textContent = num(milesFor(day, plan)) + ' mi';
+      const existing = myRunFor(day);
+      $('#req-warn', sheet).classList.toggle('hidden', !existing);
+      $('#del-run', sheet).classList.toggle('hidden', !existing);
+    };
+    requestAnimationFrame(() => { wheel.scrollTop = (day - 1) * H; update(); });
+    let t; wheel.addEventListener('scroll', () => {
+      const d = Math.min(maxDay, Math.max(1, Math.round(wheel.scrollTop / H) + 1));
+      if (d !== day) { day = d; update(); if (navigator.vibrate) navigator.vibrate(5); }
+      clearTimeout(t); t = setTimeout(() => wheel.scrollTo({ top: (day - 1) * H, behavior: 'smooth' }), 120);
+    }, { passive: true });
+    wheel.addEventListener('click', e => { const o = e.target.closest('.opt'); if (o) wheel.scrollTo({ top: (+o.dataset.d - 1) * H, behavior: 'smooth' }); });
+
+    $('#photo-in', sheet).onchange = async e => {
+      const f = e.target.files[0]; if (!f) return;
+      $('#pick-txt', sheet).textContent = 'Processing…';
+      try { photo = await compressImage(f); $('#pick-txt', sheet).innerHTML = `<img src="${photo}" alt="">`; }
+      catch (err) { $('#pick-txt', sheet).textContent = err.message; }
+    };
+    $('#save-run', sheet).onclick = async e => {
+      const b = e.currentTarget; b.disabled = true; b.textContent = 'Saving…';
+      try {
+        await api.saveRun({ uid: S.profile.uid, username: S.profile.username, day, miles: milesFor(day, plan), caption: $('#cap', sheet).value.trim(), photo });
+        delete photoCache[`${S.profile.uid}_${day}`];
+        closeSheet(); toast(`Day ${day} logged! 🎄`); confetti();
+      } catch (err) { b.disabled = false; b.textContent = 'I did it! 🎉'; toast(err.message || 'Could not save'); }
+    };
+    $('#del-run', sheet).onclick = async () => {
+      if (!confirm(`Remove your Day ${day} log?`)) return;
+      try { await api.deleteRun(`${S.profile.uid}_${day}`); closeSheet(); toast(`Day ${day} removed`); }
+      catch (err) { toast(err.message || 'Could not remove'); }
+    };
+  });
+}
+
+function openSettings() {
+  openSheet(`
+    <h3>Hi, ${esc(S.profile.username)} 👋</h3>
+    <p class="sub">${num(planTotal('classic'))} miles from Dec 1 to Dec 24</p>
+    <div class="card" style="font-size:14px;font-weight:700;color:var(--muted);margin-bottom:14px">
+      <b style="color:var(--ink)">Add to your iPhone home screen:</b> open this page in Safari, tap the Share button, then <b style="color:var(--ink)">Add to Home Screen</b>.
+    </div>
+    <button class="btn btn-ghost" data-act="signout">Sign out</button>
+    ${api.mode === 'demo' ? '<button class="btn btn-ghost" style="margin-top:10px" data-act="reset-demo">Reset demo data</button>' : ''}
+  `);
+}
+
+// ---------- events ----------
+document.addEventListener('click', async e => {
+  const t = e.target.closest('[data-tab],[data-act],[data-auth]'); if (!t) return;
+  if (t.dataset.tab) { S.tab = t.dataset.tab; render(); window.scrollTo(0, 0); return; }
+  if (t.dataset.auth) { S.authMode = t.dataset.auth; render(); return; }
+  const act = t.dataset.act;
+  if (act === 'settings') openSettings();
+  else if (act === 'log') openLog(+t.dataset.day || 0);
+  else if (act === 'signup-plan') { S.signupPlan = t.dataset.plan; document.querySelectorAll('[data-act="signup-plan"]').forEach(b => b.classList.toggle('on', b === t)); }
+  else if (act === 'set-plan') {
+    const plan = t.dataset.plan; document.querySelectorAll('[data-act="set-plan"]').forEach(b => b.classList.toggle('on', b === t));
+    try { await api.setPlan(S.profile.uid, plan); S.profile.plan = plan; render(); toast(`${PLANS[plan].em} ${PLANS[plan].name} it is!`); }
+    catch (err) { toast('Could not change plan'); }
+  }
+  else if (act === 'signout') { closeSheet(); await api.signOut(); }
+  else if (act === 'reset-demo') { if (confirm('Wipe demo data?')) api.reset(); }
+});
+
+document.addEventListener('input', e => {
+  const f = e.target.closest('.cform'); if (f) drafts[f.dataset.run] = e.target.value;
+});
+
+document.addEventListener('submit', async e => {
+  e.preventDefault();
+  if (e.target.id === 'auth-form') {
+    const fd = new FormData(e.target); const err = $('#auth-err'); err.textContent = '';
+    const username = String(fd.get('username') || '').trim(); const password = String(fd.get('password') || '');
+    if (!/^[a-zA-Z0-9_.-]{3,20}$/.test(username)) { err.textContent = 'Usernames are 3–20 letters, numbers, _ . or -'; return; }
+    const btn = e.target.querySelector('button[type=submit]'); btn.disabled = true;
+    try {
+      const p = S.authMode === 'signup'
+        ? await api.signUp(username, password, String(fd.get('invite') || '').trim().toUpperCase(), S.signupPlan)
+        : await api.signIn(username, password);
+      if (p) setProfile(p);
+    } catch (ex) { err.textContent = ex.message; btn.disabled = false; }
+    return;
+  }
+  const cf = e.target.closest('.cform');
+  if (cf) {
+    const input = cf.querySelector('input'); const text = input.value.trim(); if (!text) return;
+    const runId = cf.dataset.run; input.value = ''; drafts[runId] = ''; input.blur();
+    try { await api.addComment(runId, { uid: S.profile.uid, username: S.profile.username, text }); }
+    catch (err) { toast('Could not post comment'); }
+  }
+});
+
+boot();
