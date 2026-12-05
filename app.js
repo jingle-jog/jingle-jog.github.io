@@ -31,24 +31,32 @@ const dayLabel = d => `${WD[dayDate(d).getDay()]}, Dec ${d}`;
 // ---------- small helpers ----------
 const $ = (s, el = document) => el.querySelector(s);
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-// Profile colors: Christmas reds, greens, white, navy, gold and royal purple (solid color for the map, full style for avatars)
-const AV = [
-  ['#c8202f', 'background:#c8202f;color:#fff'],
-  ['#1f6a47', 'background:#1f6a47;color:#fff'],
-  ['#1c2a5c', 'background:#1c2a5c;color:#fff'],
-  ['#b8902f', 'background:linear-gradient(135deg,#e6c55a,#a9821f);color:#fff'],
-  ['#4b1f6f', 'background:#4b1f6f;color:#fff'],
-  ['#8e1622', 'background:#fff;color:#c8202f;box-shadow:inset 0 0 0 2px #c8202f'],
-  ['#c8202f', 'background:repeating-linear-gradient(45deg,#c8202f 0 4px,#fff 4px 8px);color:#fff;text-shadow:0 1px 2px rgba(0,0,0,.7)'],
-  ['#0e3b2c', 'background:repeating-linear-gradient(45deg,#0e3b2c 0 5px,#1f6a47 5px 10px);color:#fff'],
-  ['#1c2a5c', 'background:radial-gradient(circle at 3px 3px,rgba(255,255,255,.4) 1.2px,transparent 1.7px) 0 0/7px 7px,#1c2a5c;color:#fff'],
-  ['#4b1f6f', 'background:linear-gradient(135deg,#5a2a85,#2a0f45);color:#f2d27a'],
-  ['#b8902f', 'background:repeating-linear-gradient(-45deg,#c9a227 0 5px,#e3c460 5px 10px);color:#3b2a00'],
-  ['#1f6a47', 'background:#1f6a47;color:#f2d27a;box-shadow:inset 0 0 0 2px #e3c460']
+// ---------- profile badges: pattern + two Christmas colors ----------
+const BADGE_COLORS = { red: '#c8202f', green: '#1f6a47', navy: '#1c2a5c', gold: '#c9a227', purple: '#4b1f6f', white: '#ffffff' };
+const BADGE_COLOR_NAMES = { red: 'Red', green: 'Green', navy: 'Navy', gold: 'Gold', purple: 'Royal purple', white: 'White' };
+const BADGE_PATTERNS = { solid: 'Solid', stripes: 'Stripes', dots: 'Polka dots', checks: 'Checkers' };
+const BADGE_PRESETS = [
+  { p: 'solid', a: 'red', b: 'white' }, { p: 'stripes', a: 'red', b: 'white' }, { p: 'dots', a: 'green', b: 'white' },
+  { p: 'checks', a: 'navy', b: 'white' }, { p: 'solid', a: 'purple', b: 'gold' }, { p: 'stripes', a: 'green', b: 'gold' },
+  { p: 'dots', a: 'navy', b: 'gold' }, { p: 'checks', a: 'red', b: 'green' }, { p: 'solid', a: 'green', b: 'gold' },
+  { p: 'dots', a: 'purple', b: 'white' }, { p: 'stripes', a: 'navy', b: 'red' }, { p: 'checks', a: 'gold', b: 'white' }
 ];
-const avIndex = key => { let h = 0; for (const c of String(key)) h = (h * 31 + c.charCodeAt(0)) >>> 0; return h % AV.length; };
-const colorFor = key => AV[avIndex(key)][0];
-const avStyle = key => AV[avIndex(key)][1];
+const hashKey = key => { let h = 0; for (const c of String(key)) h = (h * 31 + c.charCodeAt(0)) >>> 0; return h; };
+const randomBadge = () => ({ ...BADGE_PRESETS[Math.floor(Math.random() * BADGE_PRESETS.length)] });
+const badgeOf = uid => { const u = (typeof S !== 'undefined' && S.users.find(x => x.uid === uid)) || (S.profile && S.profile.uid === uid ? S.profile : null);
+  const b = u && u.avatar; return b && BADGE_COLORS[b.a] && BADGE_PATTERNS[b.p] ? b : BADGE_PRESETS[hashKey(uid) % BADGE_PRESETS.length]; };
+function badgeCSS(b) {
+  const A = BADGE_COLORS[b.a], B = BADGE_COLORS[b.b] || '#ffffff';
+  const light = b.a === 'white' || b.a === 'gold';
+  const ink = light ? 'color:#1d2a24' : 'color:#fff';
+  const ring = b.a === 'white' ? ';box-shadow:inset 0 0 0 2px #e3dccd' : '';
+  if (b.p === 'stripes') return `background:repeating-linear-gradient(45deg,${A} 0 5px,${B} 5px 10px);${ink};text-shadow:0 0 3px ${light ? '#fff' : 'rgba(0,0,0,.75)'}${ring}`;
+  if (b.p === 'dots') return `background:radial-gradient(circle,${B} 2.2px,transparent 2.8px) 0 0/9px 9px,${A};${ink};text-shadow:0 0 3px ${light ? '#fff' : 'rgba(0,0,0,.6)'}${ring}`;
+  if (b.p === 'checks') return `background:conic-gradient(${A} 25%,${B} 0 50%,${A} 0 75%,${B} 0) 0 0/12px 12px;${ink};text-shadow:0 0 3px ${light ? '#fff' : 'rgba(0,0,0,.75)'}${ring}`;
+  return `background:${A};${ink}${ring}`;
+}
+const avStyle = uid => badgeCSS(badgeOf(uid));
+const colorFor = uid => { const b = badgeOf(uid); return b.a === 'white' ? BADGE_COLORS[b.b === 'white' ? 'red' : b.b] : BADGE_COLORS[b.a]; };
 function ago(ts) {
   const s = Math.max(1, Math.round((Date.now() - ts) / 1000));
   if (s < 60) return 'just now';
@@ -133,7 +141,7 @@ async function firebaseBackend(cfg) {
       try { cred = await A.createUserWithEmailAndPassword(auth, emailFor(username), password); }
       catch (e) { throw new Error(nice(e)); }
       try {
-        await F.setDoc(F.doc(db, 'users', cred.user.uid), { username, login: username, plan, invite: invite || '', createdAt: Date.now() });
+        await F.setDoc(F.doc(db, 'users', cred.user.uid), { username, login: username, plan, avatar: randomBadge(), invite: invite || '', createdAt: Date.now() });
       } catch (e) {
         await cred.user.delete().catch(() => {});
         throw new Error(CFG.requireInvite ? "That invite code isn't right." : nice(e));
@@ -146,6 +154,7 @@ async function firebaseBackend(cfg) {
     },
     signOut: () => A.signOut(auth),
     setPlan: (uid, plan) => F.updateDoc(F.doc(db, 'users', uid), { plan }),
+    setAvatar: (uid, avatar) => F.updateDoc(F.doc(db, 'users', uid), { avatar }),
     setName: (uid, username, login) => F.updateDoc(F.doc(db, 'users', uid), login ? { username, login } : { username }),
     subscribe(cb, uid) {
       const data = { users: [], runs: [], comments: [], friendships: [], kudos: [] };
@@ -213,7 +222,7 @@ function demoBackend() {
   }
   const persist = () => { try { localStorage.setItem(KEY, JSON.stringify(db)); } catch (e) { toast('Demo storage is full'); } };
   const snap = () => ({
-    users: Object.entries(db.users).map(([uid, u]) => ({ uid, username: u.username, plan: u.plan })),
+    users: Object.entries(db.users).map(([uid, u]) => ({ uid, username: u.username, plan: u.plan, avatar: u.avatar })),
     runs: Object.values(db.runs), comments: Object.values(db.comments), kudos: Object.values(db.kudos || {}),
     friendships: Object.values(db.friendships || {}).filter(f => f.users.includes(localStorage.getItem(SKEY)))
   });
@@ -227,7 +236,7 @@ function demoBackend() {
       const uid = 'u-' + username.toLowerCase();
       if (db.users[uid]) throw new Error('That name is taken. Try adding an initial.');
       if (password.length < 6) throw new Error('Password needs at least 6 characters.');
-      db.users[uid] = { username, plan, password };
+      db.users[uid] = { username, plan, password, avatar: randomBadge() };
       db.friendships = db.friendships || {};
       if (db.users['u-holly']) { const users = ['u-holly', uid].sort(); db.friendships[users.join('_')] = { id: users.join('_'), users, requester: 'u-holly', status: 'pending', createdAt: Date.now() }; }
       emit();
@@ -240,6 +249,7 @@ function demoBackend() {
     },
     async signOut() { localStorage.removeItem(SKEY); authCb(null); },
     async setPlan(uid, plan) { db.users[uid].plan = plan; emit(); },
+    async setAvatar(uid, avatar) { db.users[uid].avatar = avatar; emit(); },
     async setName(uid, username, login) { db.users[uid].username = username; if (login) db.users[uid].login = login; emit(); },
     subscribe(cb) { listeners.add(cb); cb(snap()); return () => listeners.delete(cb); },
     async saveRun(r) {
@@ -395,11 +405,15 @@ function todayView() {
       <button class="link-btn" data-act="log">Log a missed day</button></div>`;
   } else {
     const d = A.day; const mine = myRunFor(d);
-    hero = `<div class="card hero">
+    hero = mine ? `<div class="card hero hero-done">
+      <div class="day">DAY ${d} · ${WDL[dayDate(d).getDay()].toUpperCase()}, DEC ${d}</div>
+      <div class="done-line"><b>✓ ${num(mine.miles)} mi</b><span>Jogged today. Nice work!</span></div>
+      <button class="link-btn" data-act="log" data-day="${d}">Edit today or log another day</button>
+    </div>` : `<div class="card hero">
       <div class="day">DAY ${d} · ${WDL[dayDate(d).getDay()].toUpperCase()}, DEC ${d}</div>
       <div class="miles">${num(milesFor(d, plan))}<span> mi</span></div>
-      ${mine ? `<div class="done-badge">✓ Jogged today. Nice work!</div>` : `<button class="btn btn-white" data-act="log" data-day="${d}">Log today's jog</button>`}
-      <button class="link-btn" data-act="log" data-day="${mine ? d : Math.max(1, d - 1)}">${mine ? 'Edit today or log another day' : 'Log a past day'}</button>
+      <button class="btn btn-white" data-act="log" data-day="${d}">Log today's jog</button>
+      <button class="link-btn" data-act="log" data-day="${Math.max(1, d - 1)}">Log a past day</button>
     </div>`;
   }
 
@@ -417,7 +431,7 @@ function todayView() {
     .map(u => `<span class="chip ${doneUids.has(u.uid) ? 'done' : 'not'}">${doneUids.has(u.uid) ? '✓ ' : ''}${esc(u.username)}</span>`).join('');
 
   const reqs = incoming();
-  const reqBanner = reqs.length ? `<button class="req-banner" data-act="friends">🦌 <b>${esc(nameOf(otherOf(reqs[0])))}</b>${reqs.length > 1 ? ` and ${reqs.length - 1} more` : ''} want${reqs.length > 1 ? '' : 's'} to join your stable <span>Review</span></button>` : '';
+  const reqBanner = '';
   const head = `<div class="h2row"><h2>Santa's Stable: Reindeer Roundup${A.status === 'after' ? ' · Day 24' : ''}</h2></div>`;
   const addRow = hasFriends ? `<div class="af-row"><button class="add-friend" data-act="friends">+ Add a friend</button></div>` : '';
   const stats = magic ? `${reqBanner}${head}
@@ -450,7 +464,14 @@ function todayView() {
     <div><b>${num(miles)}</b><span>Miles</span></div>
     <div><b>${streak}🔥</b><span>Streak</span></div></div>`;
 
-  return hero + stats + mini;
+  const reqCards = reqs.length ? `<div class="req-top">
+    <div class="req-title">🦌 Friend request${reqs.length > 1 ? 's' : ''} (${reqs.length})</div>
+    ${reqs.map(f => { const uid = otherOf(f); return `<div class="req-row"><div class="av sm" style="${avStyle(uid)}">${esc(nameOf(uid)[0] || '?').toUpperCase()}</div>
+      <span class="req-name"><b>${esc(nameOf(uid))}</b> wants to join your stable</span>
+      <button class="mini-btn ok" data-act="accept-friend" data-id="${esc(f.id)}">Accept</button>
+      <button class="mini-btn" data-act="remove-friend" data-id="${esc(f.id)}" data-msg="Request declined">Decline</button></div>`; }).join('')}
+  </div>` : '';
+  return reqCards + hero + stats + mini;
 }
 
 function progressView() {
@@ -782,7 +803,20 @@ function openLog(startDay) {
   });
 }
 
+function badgePickerHTML(b) {
+  const sw = (key, cur, act) => `<button type="button" class="sw ${cur === key ? 'on' : ''}" data-act="${act}" data-v="${key}" aria-label="${BADGE_COLOR_NAMES[key]}" style="background:${BADGE_COLORS[key]}"></button>`;
+  return `<div class="badge-pick" id="badge-pick">
+    <div class="badge-preview av" style="${badgeCSS(b)}">${esc((S.profile.username || '?')[0]).toUpperCase()}</div>
+    <div class="badge-opts">
+      <div class="seg pat">${Object.entries(BADGE_PATTERNS).map(([k, l]) => `<button type="button" class="${b.p === k ? 'on' : ''}" data-act="badge-p" data-v="${k}">${l}</button>`).join('')}</div>
+      <div class="sw-label">Main color</div><div class="sw-row">${Object.keys(BADGE_COLORS).map(k => sw(k, b.a, 'badge-a')).join('')}</div>
+      ${b.p === 'solid' ? '' : `<div class="sw-label">${b.p === 'dots' ? 'Dot' : b.p === 'stripes' ? 'Stripe' : 'Check'} color</div><div class="sw-row">${Object.keys(BADGE_COLORS).map(k => sw(k, b.b, 'badge-b')).join('')}</div>`}
+    </div>
+  </div>`;
+}
+let badgeDraft = null;
 function openSettings() {
+  badgeDraft = { ...badgeOf(S.profile.uid) };
   openSheet(`
     <h3>Hi, ${esc(S.profile.username)} 👋</h3>
     <p class="sub">${num(planTotal('classic'))} miles from Dec 1 to Dec 24</p>
@@ -793,6 +827,9 @@ function openSettings() {
     </form>
     <div class="err" id="name-err"></div>
     <p class="login-note">This is what friends see. You still sign in as <b>${esc(S.profile.login || S.profile.username)}</b>.</p>
+    <div class="field"><label>Your badge</label></div>
+    <div id="badge-box">${badgePickerHTML(badgeDraft)}</div>
+    <button class="btn btn-green" data-act="badge-save" style="margin:10px 0 16px">Save badge</button>
     <div class="card" style="font-size:14px;font-weight:700;color:var(--muted);margin-bottom:14px">
       <b style="color:var(--ink)">Add to your iPhone home screen:</b> open this page in Safari, tap the Share button, then <b style="color:var(--ink)">Add to Home Screen</b>.
     </div>
@@ -809,6 +846,15 @@ document.addEventListener('click', async e => {
   const act = t.dataset.act;
   if (act === 'settings') openSettings();
   else if (act === 'friends') openFriends();
+  else if (act === 'badge-p' || act === 'badge-a' || act === 'badge-b') {
+    badgeDraft[act.slice(-1)] = t.dataset.v;
+    if (badgeDraft.p !== 'solid' && badgeDraft.a === badgeDraft.b) badgeDraft.b = badgeDraft.a === 'white' ? 'red' : 'white';
+    $('#badge-box').innerHTML = badgePickerHTML(badgeDraft);
+  }
+  else if (act === 'badge-save') {
+    try { await api.setAvatar(S.profile.uid, { ...badgeDraft }); S.profile = { ...S.profile, avatar: { ...badgeDraft } }; closeSheet(); render(); toast('Badge saved ✨'); }
+    catch (err) { toast("Couldn't save your badge"); }
+  }
   else if (act === 'kudos') {
     const id = `${t.dataset.run}_${S.profile.uid}`; const mine = S.kudos.find(k => k.id === id || (k.runId === t.dataset.run && k.uid === S.profile.uid));
     try {
