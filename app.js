@@ -647,6 +647,11 @@ function friendsHTML() {
   return `
     <h3>Your stable 🦌</h3>
     <p class="sub">Only friends you've accepted show up in your Reindeer Roundup, feed and map.</p>
+    <div class="share-box">
+      <div class="share-title">Invite friends to Jingle Jog</div>
+      <div class="share-row"><input id="share-url" readonly value="${esc(shareUrl())}" aria-label="Jingle Jog link"><button type="button" class="mini-btn ok" data-act="copy-link">Copy</button>${navigator.share ? '<button type="button" class="mini-btn" data-act="share-link">Share</button>' : ''}</div>
+      <div class="share-note">Text them the link. Once they make an account, add them below.</div>
+    </div>
     <form id="add-friend-form" class="add-row">
       <input id="friend-name" placeholder="Friend's display name" autocapitalize="none" autocorrect="off" spellcheck="false" list="all-users">
       <button class="btn btn-green" type="submit">Send</button>
@@ -658,6 +663,14 @@ function friendsHTML() {
     ${(() => { const linked = new Set(S.friendships.map(otherOf)); const others = S.users.filter(u => u.uid !== S.profile.uid && !linked.has(u.uid)).sort((a, b) => a.username.localeCompare(b.username));
       return others.length ? `<h4>Others on Jingle Jog</h4>${others.map(u => row(u.uid, `<button class="mini-btn ok" data-act="quick-add" data-name="${esc(u.username)}">+ Add</button>`)).join('')}` : ''; })()}
     ${outgoing().length ? `<h4>Waiting on</h4>${outgoing().map(f => row(otherOf(f), `<span class="pending">Pending</span><button class="mini-btn" data-act="remove-friend" data-id="${esc(f.id)}" data-msg="Request canceled">Cancel</button>`)).join('')}` : ''}`;
+}
+const shareUrl = () => location.origin + location.pathname.replace(/index\.html$/, '');
+const shareText = () => `Join my Jingle Jog stable 🦌🎄 24 days of December miles together: ${shareUrl()}`;
+async function copyLink() {
+  const url = shareUrl();
+  try { await navigator.clipboard.writeText(url); }
+  catch (e) { const inp = $('#share-url'); if (inp) { inp.focus(); inp.select(); inp.setSelectionRange(0, 999); document.execCommand('copy'); } }
+  toast('Link copied! Paste it into a text 📋');
 }
 function renderFriends() { const box = $('#friends-sheet'); if (box) box.innerHTML = friendsHTML(); }
 function openFriends() { openSheet(`<div id="friends-sheet">${friendsHTML()}</div>`); }
@@ -846,6 +859,8 @@ document.addEventListener('click', async e => {
   const act = t.dataset.act;
   if (act === 'settings') openSettings();
   else if (act === 'friends') openFriends();
+  else if (act === 'copy-link') copyLink();
+  else if (act === 'share-link') { try { await navigator.share({ title: 'Jingle Jog', text: shareText(), url: shareUrl() }); } catch (e) {} }
   else if (act === 'badge-p' || act === 'badge-a' || act === 'badge-b') {
     badgeDraft[act.slice(-1)] = t.dataset.v;
     if (badgeDraft.p !== 'solid' && badgeDraft.a === badgeDraft.b) badgeDraft.b = badgeDraft.a === 'white' ? 'red' : 'white';
