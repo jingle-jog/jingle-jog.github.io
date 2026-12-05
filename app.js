@@ -518,7 +518,7 @@ function poleMap() {
     return `<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="3" fill="#fff" stroke="#9fb9c8" stroke-width="1.5"/><text x="${lx.toFixed(1)}" y="${(ly + 4).toFixed(1)}" text-anchor="middle" class="tick">${m}</text>`; }).join('');
   const fids = friendIds();
   const friends = S.users.filter(u => fids.has(u.uid)).map(u => { const [x, y] = pt(total(u.uid) / GOAL);
-    return `<g><circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="9" fill="${colorFor(u.uid)}" stroke="#fff" stroke-width="2"/><text x="${x.toFixed(1)}" y="${(y + 3.5).toFixed(1)}" text-anchor="middle" class="ini">${esc(u.username[0] || '?').toUpperCase()}</text><title>${esc(u.username)}: ${num(total(u.uid))} mi</title></g>`; }).join('');
+    return friendDot(u, x, y, total(u.uid)); }).join('');
   const left = Math.max(0, GOAL - mine);
   return `<div class="card map-card">
     <svg viewBox="0 0 340 340" class="pole-map" role="img" aria-label="Your reindeer has traveled ${num(mine)} of ${num(GOAL)} miles toward Santa's sleigh">
@@ -575,7 +575,7 @@ function workshopMap() {
   const [ux, uy] = pt(WORKSHOP_UNLOCK / WORKSHOP_GOAL);
   const fids = friendIds();
   const friends = S.users.filter(u => fids.has(u.uid)).map(u => { const [x, y] = pt(total(u.uid) / WORKSHOP_GOAL);
-    return `<g><circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="9" fill="${colorFor(u.uid)}" stroke="#fff" stroke-width="2"/><text x="${x.toFixed(1)}" y="${(y + 3.5).toFixed(1)}" text-anchor="middle" class="ini">${esc(u.username[0] || '?').toUpperCase()}</text><title>${esc(u.username)}: ${num(total(u.uid))} mi</title></g>`; }).join('');
+    return friendDot(u, x, y, total(u.uid)); }).join('');
   const lights = Array.from({ length: 15 }, (_, i) => { const x = 14 + i * 22, y = 20 + (i % 2) * 6; const c = ['#ff5a5a', '#ffd34d', '#5fe08a', '#6fb6ff', '#d38bff'][i % 5];
     return `<circle cx="${x}" cy="${y}" r="3.6" fill="${c}" class="tw" style="animation-delay:${(i % 5) * 0.3}s"/>`; }).join('');
   const left = Math.max(0, WORKSHOP_GOAL - mine);
@@ -617,6 +617,21 @@ function workshopMap() {
     <div class="map-cap">${left > 0 ? `<b>${num(mine)} of ${WORKSHOP_GOAL} mi</b> · ${num(left)} mi to fill the toy sack` : `<b>The toy sack is full! You're an honorary elf 🎉</b>`}</div>
     <div class="map-note">You found the secret workshop by passing ${WORKSHOP_UNLOCK} miles. Keep logging extra miles!</div>
   </div>`;
+}
+
+// A friend's map dot drawn with their badge pattern and colors
+function friendDot(u, x, y, miles) {
+  const b = badgeOf(u.uid), A = BADGE_COLORS[b.a], B = BADGE_COLORS[b.b] || '#ffffff';
+  const id = 'bd-' + String(u.uid).replace(/[^a-zA-Z0-9_-]/g, '');
+  let defs = '', fill = A;
+  if (b.p === 'stripes') { defs = `<pattern id="${id}" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="6" height="6" fill="${A}"/><rect width="3" height="6" fill="${B}"/></pattern>`; fill = `url(#${id})`; }
+  if (b.p === 'dots') { defs = `<pattern id="${id}" width="5" height="5" patternUnits="userSpaceOnUse"><rect width="5" height="5" fill="${A}"/><circle cx="2.5" cy="2.5" r="1.2" fill="${B}"/></pattern>`; fill = `url(#${id})`; }
+  if (b.p === 'checks') { defs = `<pattern id="${id}" width="6" height="6" patternUnits="userSpaceOnUse"><rect width="6" height="6" fill="${A}"/><rect width="3" height="3" fill="${B}"/><rect x="3" y="3" width="3" height="3" fill="${B}"/></pattern>`; fill = `url(#${id})`; }
+  const light = b.a === 'white' || b.a === 'gold';
+  const X = x.toFixed(1), Y = y.toFixed(1);
+  return `<g>${defs ? `<defs>${defs}</defs>` : ''}<circle cx="${X}" cy="${Y}" r="9.5" fill="${fill}" stroke="${b.a === 'white' ? '#b9ad98' : '#fff'}" stroke-width="2"/>
+    <text x="${X}" y="${(y + 3.5).toFixed(1)}" text-anchor="middle" class="ini" style="fill:${light ? '#1d2a24' : '#fff'};paint-order:stroke;stroke:${light ? '#fff' : 'rgba(0,0,0,.55)'};stroke-width:2px">${esc(u.username[0] || '?').toUpperCase()}</text>
+    <title>${esc(u.username)}: ${num(miles)} mi</title></g>`;
 }
 
 function magicScene() {
