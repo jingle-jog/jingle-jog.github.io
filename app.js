@@ -358,7 +358,7 @@ function render() {
       <span class="bump" aria-hidden="true"><i></i></span>
       ${[['progress', 'My Progress'], ['today', 'Today'], ['feed', 'Feed']].map(([k, l]) => k === 'today'
         ? `<button class="tab-mid ${S.tab === k ? 'on' : ''}" data-tab="today">${ICON.today}${l}</button>`
-        : `<button class="${S.tab === k ? 'on' : ''}" data-tab="${k}">${ICON[k]}${l}</button>`).join('')}
+        : `<button class="${S.tab === k ? 'on' : ''}" data-tab="${k}">${ICON[k]}${k === 'feed' && S.tab !== 'feed' && newFeedCount() ? '<span class="tab-dot"></span>' : ''}${l}</button>`).join('')}
     </div></nav>`;
   if (S.tab === 'feed') loadPhotos();
   if (focused) { const el = document.getElementById(focused); if (el) { el.focus(); try { el.setSelectionRange(sel, sel); } catch (e) {} } }
@@ -714,8 +714,22 @@ function feedView() {
   return addBtn + feedPosts(runs);
 }
 
+// ---------- "you're all caught up" ----------
+const seenKey = () => 'jj-feedseen-' + S.profile.uid;
+const getSeen = () => { try { return Number(localStorage.getItem(seenKey())) || 0; } catch (e) { return 0; } };
+const setSeen = t => { try { localStorage.setItem(seenKey(), String(t)); } catch (e) {} };
+const newFeedCount = () => { const seen = getSeen(); if (!seen) return 0; const f = friendIds(); return S.runs.filter(r => f.has(r.uid) && r.createdAt > seen).length; };
+function enterFeed() { S.feedMark = getSeen(); setSeen(Date.now()); }
+const caughtUp = top => `<div class="caught-up"><span>🎄</span><div><b>You're all caught up</b><small>${top ? 'No new jogs since your last visit.' : "Everything below is stuff you've already seen."}</small></div></div>`;
+
 function feedPosts(runs) {
-  return runs.map(r => {
+  const mark = S.feedMark || 0;
+  const cut = mark ? runs.findIndex(r => r.createdAt <= mark) : -1;
+  return runs.map((r, i) => (i === cut ? caughtUp(i === 0) : '') + feedPost(r)).join('');
+}
+
+function feedPost(r) {
+  {
     const cmts = S.comments.filter(c => c.runId === r.id).sort((a, b) => a.createdAt - b.createdAt);
     return `<article class="post">
       <div class="post-head">
@@ -732,7 +746,7 @@ function feedPosts(runs) {
         <button type="submit">Post</button>
       </form>
     </article>`;
-  }).join('');
+  }
 }
 
 function loadPhotos() {
@@ -869,7 +883,7 @@ function openSettings() {
 // ---------- events ----------
 document.addEventListener('click', async e => {
   const t = e.target.closest('[data-tab],[data-act],[data-auth]'); if (!t) return;
-  if (t.dataset.tab) { S.tab = t.dataset.tab; render(); window.scrollTo(0, 0); return; }
+  if (t.dataset.tab) { if (t.dataset.tab === 'feed' && S.tab !== 'feed') enterFeed(); S.tab = t.dataset.tab; render(); window.scrollTo(0, 0); return; }
   if (t.dataset.auth) { S.authMode = t.dataset.auth; render(); return; }
   const act = t.dataset.act;
   if (act === 'settings') openSettings();
