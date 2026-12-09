@@ -488,7 +488,7 @@ function progressView() {
     else if (d === A.day && A.status === 'during') cls = 'today';
     const canLog = A.status !== 'before' && d <= A.day;
     const tag = canLog ? 'button' : 'div';
-    cells += `<${tag} class="cell ${cls}" ${canLog ? `data-act="log" data-day="${d}"` : ''}><span class="d">${d}</span><span class="m">${run ? '✓ ' : ''}${num(milesFor(d, plan))} mi</span></${tag}>`;
+    cells += `<${tag} class="cell ${cls}" ${canLog ? `data-act="log" data-day="${d}"` : ''}><span class="d">${d}</span><span class="m">${num(milesFor(d, plan))} mi</span></${tag}>`;
   }
   cells += `<div class="cell xmas"><span class="d">25</span><span class="m">🎄</span></div>`;
   const miles = myRuns().reduce((a, r) => a + (r.miles || 0), 0);
