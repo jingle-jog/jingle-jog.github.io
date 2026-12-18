@@ -283,7 +283,8 @@ const myRunFor = d => myRuns().find(r => r.day === d);
 // ---------- kudos ----------
 const CANE_SM = '<svg viewBox="0 0 24 40" width="13" height="22"><path d="M7 37V13a6 6 0 0112 0v3" fill="none" stroke="#9b1a1a" stroke-width="8.5" stroke-linecap="round"/><path d="M7 37V13a6 6 0 0112 0v3" fill="none" stroke="#fff" stroke-width="6" stroke-linecap="round"/><path d="M7 37V13a6 6 0 0112 0v3" fill="none" stroke="#d42a2a" stroke-width="6" stroke-dasharray="3.2 3.2"/></svg>';
 const GREEN_SM = '<svg viewBox="0 0 24 24" width="20" height="20"><circle cx="12" cy="12" r="10" fill="#5ea832" stroke="#3f7d1f" stroke-width="1.5"/><circle cx="8.5" cy="10.5" r="2.6" fill="#fff"/><circle cx="15.5" cy="10.5" r="2.6" fill="#fff"/><circle cx="9" cy="11" r="1.2" fill="#1d2a24"/><circle cx="16" cy="11" r="1.2" fill="#1d2a24"/></svg>';
-const KUDOS = [['santa', '🎅', 'Santa'], ['reindeer', '🦌', 'Reindeer'], ['cane', CANE_SM, 'Candy cane'], ['grinch', GREEN_SM, 'Grinch']];
+const ICICLE_SM = '<svg viewBox="0 0 24 24" width="20" height="20"><path d="M2 3.5h20c-.6 1.6-1.8 2.4-2.9 2.6L17.6 13l-1.5-6.4-1.9 14.6L12 6.7l-1.9 10.6L8.3 6.6 6.6 15.2 5.1 6.1C3.8 5.9 2.6 5 2 3.5z" fill="#cfeaf8" stroke="#6fb3d6" stroke-width="1.2" stroke-linejoin="round"/><path d="M4 4.6h16" stroke="#fff" stroke-width="1.4" stroke-linecap="round"/><circle cx="14.2" cy="22" r="1" fill="#8cc8e6"/></svg>';
+const KUDOS = [['santa', '🎅', 'Santa'], ['reindeer', '🦌', 'Reindeer'], ['cane', CANE_SM, 'Candy cane'], ['icicle', ICICLE_SM, 'Icicle'], ['grinch', GREEN_SM, 'Grinch']];
 function kudosRow(r) {
   const ks = S.kudos.filter(k => k.runId === r.id);
   const mine = ks.find(k => k.uid === S.profile.uid);
@@ -319,6 +320,7 @@ function setProfile(p) {
       render();
       if ($('#friends-sheet')) renderFriends();
       checkWorkshopSurprise();
+      checkFinale();
     }, p.uid);
   }
   render();
@@ -502,6 +504,7 @@ function progressView() {
       <div class="legend"><span><i style="background:var(--done)"></i>Jogged</span><span><i style="background:var(--miss)"></i>Missed</span><span><i style="border:2px solid var(--gold)"></i>Today</span></div>
     </div>
     <p style="text-align:center;color:var(--muted);font-weight:700;font-size:14px;margin-top:14px">Tap a red day to log a run you forgot.</p>
+    ${finishedAll(recapStats()) || A.status === 'after' ? `<button class="btn recap-btn" data-act="recap">${finishedAll(recapStats()) ? '🏆 See your Santa-approved finish' : '🎁 See your Jingle Jog recap'}</button>` : ''}
     <h2>${workshopUnlocked() ? "🔓 Secret level: Santa's Workshop" : "The road to Santa's sleigh"}</h2>
     ${workshopUnlocked() ? workshopMap() : poleMap()}`;
 }
@@ -517,8 +520,8 @@ function poleMap() {
   const ticks = [10, 20, 30, 40, 50].map(m => { const [x, y] = pt(m / GOAL); const [lx, ly] = [C + (x - C) * 1.2, C + (y - C) * 1.2];
     return `<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="3" fill="#fff" stroke="#9fb9c8" stroke-width="1.5"/><text x="${lx.toFixed(1)}" y="${(ly + 4).toFixed(1)}" text-anchor="middle" class="tick">${m}</text>`; }).join('');
   const fids = friendIds();
-  const friends = S.users.filter(u => fids.has(u.uid)).map(u => { const [x, y] = pt(total(u.uid) / GOAL);
-    return friendDot(u, x, y, total(u.uid)); }).join('');
+  const friends = placeDots(S.users.filter(u => fids.has(u.uid)), pt, u => total(u.uid) / GOAL, [rx, ry])
+    .map(({ u, x, y }) => friendDot(u, x, y, total(u.uid))).join('');
   const left = Math.max(0, GOAL - mine);
   return `<div class="card map-card">
     <svg viewBox="0 0 340 340" class="pole-map" role="img" aria-label="Your reindeer has traveled ${num(mine)} of ${num(GOAL)} miles toward Santa's sleigh">
@@ -574,8 +577,8 @@ function workshopMap() {
     return `<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="4" fill="#f6d27a" stroke="#7a4a22" stroke-width="1.5"/><text x="${x.toFixed(1)}" y="${(y - 9).toFixed(1)}" text-anchor="middle" class="wk-tick">${m}</text>`; }).join('');
   const [ux, uy] = pt(WORKSHOP_UNLOCK / WORKSHOP_GOAL);
   const fids = friendIds();
-  const friends = S.users.filter(u => fids.has(u.uid)).map(u => { const [x, y] = pt(total(u.uid) / WORKSHOP_GOAL);
-    return friendDot(u, x, y, total(u.uid)); }).join('');
+  const friends = placeDots(S.users.filter(u => fids.has(u.uid)), pt, u => total(u.uid) / WORKSHOP_GOAL, [ex, ey])
+    .map(({ u, x, y }) => friendDot(u, x, y, total(u.uid))).join('');
   const lights = Array.from({ length: 15 }, (_, i) => { const x = 14 + i * 22, y = 20 + (i % 2) * 6; const c = ['#ff5a5a', '#ffd34d', '#5fe08a', '#6fb6ff', '#d38bff'][i % 5];
     return `<circle cx="${x}" cy="${y}" r="3.6" fill="${c}" class="tw" style="animation-delay:${(i % 5) * 0.3}s"/>`; }).join('');
   const left = Math.max(0, WORKSHOP_GOAL - mine);
@@ -617,6 +620,86 @@ function workshopMap() {
     <div class="map-cap">${left > 0 ? `<b>${num(mine)} of ${WORKSHOP_GOAL} mi</b> · ${num(left)} mi to fill the toy sack` : `<b>The toy sack is full! You're an honorary elf 🎉</b>`}</div>
     <div class="map-note">You found the secret workshop by passing ${WORKSHOP_UNLOCK} miles. Keep logging extra miles!</div>
   </div>`;
+}
+
+// Place friends' dots so two people on the same mileage don't hide each other:
+// try the spot on the path first, then step sideways off the path (in, out, further in...)
+function placeDots(users, pt, fracOf, me) {
+  const placed = [{ x: me[0], y: me[1], r: 17 }];
+  const steps = [0, -21, 21, -40, 40, -58, 58];
+  return users.map(u => {
+    const f = Math.min(1, Math.max(0, fracOf(u)));
+    const [x, y] = pt(f), [x2, y2] = pt(Math.min(1, f + 0.002)), [x0, y0] = pt(Math.max(0, f - 0.002));
+    let tx = x2 - x0, ty = y2 - y0; const tl = Math.hypot(tx, ty) || 1; const nx = -ty / tl, ny = tx / tl;
+    let best = null;
+    for (const k of steps) { const px = x + nx * k, py = y + ny * k;
+      if (placed.every(p => Math.hypot(p.x - px, p.y - py) >= p.r + 10.5)) { best = [px, py]; break; } }
+    if (!best) best = [x + nx * 58, y + ny * 58];
+    placed.push({ x: best[0], y: best[1], r: 9.5 });
+    return { u, x: best[0], y: best[1] };
+  });
+}
+
+// ---------- end-of-advent celebration & recap ----------
+function recapStats() {
+  const runs = myRuns().filter(r => r.day >= 1 && r.day <= 24);
+  const days = new Set(runs.map(r => r.day));
+  const miles = runs.reduce((a, r) => a + (r.miles || 0), 0);
+  let best = 0, cur = 0; for (let d = 1; d <= 24; d++) { cur = days.has(d) ? cur + 1 : 0; best = Math.max(best, cur); }
+  const top = runs.slice().sort((a, b) => b.miles - a.miles)[0];
+  const ids = new Set(runs.map(r => r.id));
+  return { days: days.size, miles, goal: planTotal(), pct: Math.min(1, miles / planTotal()), streak: best,
+    top, photos: runs.filter(r => r.hasPhoto).length,
+    kudos: S.kudos.filter(k => ids.has(k.runId) && k.uid !== S.profile.uid).length,
+    comments: S.comments.filter(c => ids.has(c.runId) && c.uid !== S.profile.uid).length };
+}
+const finishedAll = st => st.days === 24 && st.miles >= st.goal;
+function recapGrid(st) {
+  const cell = (b, l) => `<div><b>${b}</b><span>${l}</span></div>`;
+  return `<div class="cel-grid">
+    ${cell(`${st.days}/24`, 'Days jogged')}${cell(num(st.miles), 'Miles')}
+    ${cell(`${st.streak}🔥`, 'Best streak')}${cell(st.top ? num(st.top.miles) : '0', st.top ? `Biggest day · Dec ${st.top.day}` : 'Biggest day')}
+    ${cell(st.kudos, 'Kudos received')}${cell(st.comments, 'Comments received')}
+  </div>`;
+}
+function openCelebration(force) {
+  const st = recapStats(); const name = esc(S.profile.username);
+  const done = finishedAll(st);
+  let body;
+  if (done) {
+    body = `<div class="cel-hero cel-gold"><div class="cel-santa">${ICON.santa}</div><div class="cel-stars">✨🎄✨</div></div>
+      <h2 class="cel-h">${name}, Santa is so proud of you!</h2>
+      <p class="cel-p">You jogged all 24 days and every one of the ${num(st.goal)} Jingle Jog miles. That's a whole advent calendar of showing up. 🦌</p>
+      ${recapGrid(st)}`;
+  } else {
+    const msg = st.pct >= 0.75 ? `You got ${Math.round(st.pct * 100)}% of the way to Santa's sleigh. That's a seriously strong December, and the reindeer noticed.`
+      : st.pct >= 0.4 ? `You showed up on ${st.days} days in the busiest month of the year and covered ${num(st.miles)} miles. That's real effort, and it counts.`
+      : st.miles > 0 ? `${num(st.miles)} miles in December is ${num(st.miles)} more than staying on the couch. Every one of those jogs was a win.`
+      : `Jingle Jog will be back next year, and your reindeer will be waiting. 🦌`;
+    body = `<div class="cel-hero"><div class="cel-santa">${ICON.santa}</div><div class="cel-stars">❄️🎁❄️</div></div>
+      <h2 class="cel-h">${name}, look what you did this December!</h2>
+      <p class="cel-p">${msg}</p>
+      <div class="cel-bar"><div style="width:${Math.round(st.pct * 100)}%"></div></div>
+      <div class="cel-bar-l">${num(st.miles)} of ${num(st.goal)} miles · ${Math.round(st.pct * 100)}%</div>
+      ${recapGrid(st)}
+      <p class="cel-p small">Thank you for jogging with your stable. Merry Christmas! 🎄</p>`;
+  }
+  const root = document.createElement('div'); root.className = 'cel-scrim';
+  root.innerHTML = `<div class="cel-card" role="dialog" aria-label="Jingle Jog recap">${body}<button class="btn btn-green cel-close">Ho ho ho! 🎄</button></div>`;
+  document.body.appendChild(root);
+  requestAnimationFrame(() => root.classList.add('show'));
+  const close = () => { root.classList.remove('show'); setTimeout(() => root.remove(), 300); };
+  root.querySelector('.cel-close').onclick = close;
+  root.onclick = e => { if (e.target === root) close(); };
+  confetti(); if (done) { setTimeout(confetti, 900); setTimeout(confetti, 1800); }
+}
+function checkFinale() {
+  if (!S.profile) return;
+  const st = recapStats(), A = advent();
+  const key = finishedAll(st) ? 'jj-finale-' : (A.status === 'after' ? 'jj-recap-' : null);
+  if (!key) return;
+  try { if (localStorage.getItem(key + S.profile.uid)) return; localStorage.setItem(key + S.profile.uid, '1'); } catch (e) { return; }
+  setTimeout(() => openCelebration(), 600);
 }
 
 // A friend's map dot drawn with their badge pattern and colors
@@ -711,14 +794,29 @@ function feedView() {
   const runs = S.runs.filter(r => vis.has(r.uid)).sort((a, b) => b.createdAt - a.createdAt);
   const addBtn = friendIds().size ? '' : `<button class="btn btn-ghost" style="margin-bottom:14px" data-act="friends">+ Add friends to see their jogs here</button>`;
   if (!runs.length) return addBtn + `<div class="empty"><div class="big">🦌</div>No jogs yet. Be the first to log one!</div>`;
-  return addBtn + feedPosts(runs);
+  return commentAlerts() + addBtn + feedPosts(runs);
 }
 
 // ---------- "you're all caught up" ----------
 const seenKey = () => 'jj-feedseen-' + S.profile.uid;
 const getSeen = () => { try { return Number(localStorage.getItem(seenKey())) || 0; } catch (e) { return 0; } };
 const setSeen = t => { try { localStorage.setItem(seenKey(), String(t)); } catch (e) {} };
-const newFeedCount = () => { const seen = getSeen(); if (!seen) return 0; const f = friendIds(); return S.runs.filter(r => f.has(r.uid) && r.createdAt > seen).length; };
+const commentsOnMine = since => { const mine = new Set(myRuns().map(r => r.id));
+  return S.comments.filter(c => mine.has(c.runId) && c.uid !== S.profile.uid && c.createdAt > since).sort((a, b) => b.createdAt - a.createdAt); };
+const newFeedCount = () => { const seen = getSeen(); if (!seen) return 0; const f = friendIds(); return S.runs.filter(r => f.has(r.uid) && r.createdAt > seen).length + commentsOnMine(seen).length; };
+function commentAlerts() {
+  const list = commentsOnMine(S.feedMark || 0);
+  if (!S.feedMark || !list.length) return '';
+  const runDay = id => (S.runs.find(r => r.id === id) || {}).day;
+  return `<div class="notif">
+    <div class="notif-title">💬 New comment${list.length > 1 ? 's' : ''} on your jogs</div>
+    ${list.slice(0, 5).map(c => `<button class="notif-row" data-act="goto-post" data-run="${esc(c.runId)}">
+      <div class="av sm" style="${avStyle(c.uid)}">${esc(nameOf(c.uid, c.username)[0] || '?').toUpperCase()}</div>
+      <span><b>${esc(nameOf(c.uid, c.username))}</b> commented on your Day ${runDay(c.runId) || '?'} jog: “${esc(c.text.length > 60 ? c.text.slice(0, 60) + '…' : c.text)}”<small>${ago(c.createdAt)}</small></span>
+    </button>`).join('')}
+    ${list.length > 5 ? `<div class="notif-more">and ${list.length - 5} more</div>` : ''}
+  </div>`;
+}
 function enterFeed() { S.feedMark = getSeen(); setSeen(Date.now()); }
 const caughtUp = top => `<div class="caught-up"><span>🎄</span><div><b>You're all caught up</b><small>${top ? 'No new jogs since your last visit.' : "Everything below is stuff you've already seen."}</small></div></div>`;
 
@@ -731,7 +829,7 @@ function feedPosts(runs) {
 function feedPost(r) {
   {
     const cmts = S.comments.filter(c => c.runId === r.id).sort((a, b) => a.createdAt - b.createdAt);
-    return `<article class="post">
+    return `<article class="post" id="post-${esc(r.id)}">
       <div class="post-head">
         <div class="av" style="${avStyle(r.uid)}">${esc(nameOf(r.uid, r.username)[0] || '?').toUpperCase()}</div>
         <div><div class="who">${esc(nameOf(r.uid, r.username))}</div><div class="meta">Day ${r.day} · ${ago(r.createdAt)}</div></div>
@@ -888,6 +986,7 @@ document.addEventListener('click', async e => {
   const act = t.dataset.act;
   if (act === 'settings') openSettings();
   else if (act === 'friends') openFriends();
+  else if (act === 'recap') openCelebration(true);
   else if (act === 'copy-link') copyLink();
   else if (act === 'share-link') { try { await navigator.share({ title: 'Jingle Jog', text: shareText(), url: shareUrl() }); } catch (e) {} }
   else if (act === 'badge-p' || act === 'badge-a' || act === 'badge-b') {
@@ -898,6 +997,10 @@ document.addEventListener('click', async e => {
   else if (act === 'badge-save') {
     try { await api.setAvatar(S.profile.uid, { ...badgeDraft }); S.profile = { ...S.profile, avatar: { ...badgeDraft } }; closeSheet(); render(); toast('Badge saved ✨'); }
     catch (err) { toast("Couldn't save your badge"); }
+  }
+  else if (act === 'goto-post') {
+    const el = document.getElementById('post-' + t.dataset.run);
+    if (el) { el.scrollIntoView({ behavior: 'smooth', block: 'start' }); el.classList.remove('flash'); void el.offsetWidth; el.classList.add('flash'); }
   }
   else if (act === 'kudos') {
     const id = `${t.dataset.run}_${S.profile.uid}`; const mine = S.kudos.find(k => k.id === id || (k.runId === t.dataset.run && k.uid === S.profile.uid));

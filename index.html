@@ -295,6 +295,36 @@ nav.tabs .tab-mid{margin-top:-2px}
 .caught-up b{display:block;font-weight:900;color:#1e6e3a}
 .caught-up small{display:block;font-size:13px;color:var(--muted);font-weight:700}
 .tab-dot{position:absolute;top:2px;left:calc(50% + 8px);width:9px;height:9px;border-radius:50%;background:var(--cran);box-shadow:0 0 0 2px #fff}
+.notif{background:#fff;border:2px solid #b9d6e6;border-radius:18px;padding:10px;margin-bottom:14px;box-shadow:0 6px 18px rgba(44,111,179,.12)}
+.notif-title{font-weight:900;font-size:15px;color:#1c2a5c;margin:2px 4px 6px}
+.notif-row{display:flex;align-items:flex-start;gap:10px;width:100%;text-align:left;border:0;background:#f3f8fc;border-radius:12px;padding:8px 10px;margin-top:6px;font-size:14px;line-height:1.3}
+.notif-row b{font-weight:900}
+.notif-row small{display:block;color:var(--muted);font-weight:700;font-size:12px;margin-top:2px}
+.notif-more{font-size:13px;color:var(--muted);font-weight:700;margin:6px 6px 0}
+.post.flash{animation:flash 1.6s ease-out}
+@keyframes flash{0%,40%{box-shadow:0 0 0 3px var(--gold),0 6px 20px rgba(14,59,44,.06)}100%{box-shadow:0 1px 0 var(--line),0 6px 20px rgba(14,59,44,.06)}}
+.recap-btn{margin-top:14px;background:linear-gradient(135deg,#c9a227,#e6c55a);color:#3b2a00}
+.cel-scrim{position:fixed;inset:0;z-index:50;background:rgba(10,22,40,.72);display:flex;align-items:center;justify-content:center;padding:18px;opacity:0;transition:opacity .3s}
+.cel-scrim.show{opacity:1}
+.cel-card{width:100%;max-width:420px;max-height:92vh;overflow:auto;background:var(--cream);border-radius:26px;padding:0 18px 18px;text-align:center;transform:scale(.9);transition:transform .35s cubic-bezier(.2,1.4,.4,1);box-shadow:0 20px 60px rgba(0,0,0,.35)}
+.cel-scrim.show .cel-card{transform:none}
+.cel-hero{margin:0 -18px 14px;padding:22px 0 12px;border-radius:26px 26px 0 0;background:linear-gradient(180deg,#0b1640,#2b2f7a);position:relative}
+.cel-hero.cel-gold{background:linear-gradient(180deg,#7d1420,#c8202f)}
+.cel-santa svg{width:92px;height:102px;filter:drop-shadow(0 6px 10px rgba(0,0,0,.3));animation:bob 2.4s ease-in-out infinite}
+@keyframes bob{50%{transform:translateY(-6px) rotate(-3deg)}}
+.cel-stars{font-size:22px;letter-spacing:8px}
+.cel-h{font-size:24px;line-height:1.2;font-weight:900;color:var(--ink);text-transform:none;letter-spacing:0;margin:4px 6px 8px}
+.cel-p{font-weight:700;color:#3d4a43;margin:0 4px 14px;line-height:1.4}
+.cel-p.small{font-size:14px;color:var(--muted);margin-top:12px}
+.cel-grid{display:grid;grid-template-columns:repeat(2,1fr);gap:8px}
+.cel-grid div{background:#fff;border-radius:14px;padding:10px 6px;box-shadow:0 1px 0 var(--line)}
+.cel-grid b{display:block;font-size:22px;font-weight:900}
+.cel-grid span{font-size:11.5px;font-weight:800;color:var(--muted);text-transform:uppercase;letter-spacing:.5px}
+.cel-bar{height:14px;border-radius:99px;background:#efe8db;overflow:hidden;margin:0 6px}
+.cel-bar div{height:100%;border-radius:99px;background:repeating-linear-gradient(-45deg,#d42a2a 0 8px,#fff 8px 16px)}
+.cel-bar-l{font-size:13px;font-weight:800;color:var(--muted);margin:6px 0 12px}
+.cel-close{margin-top:16px}
+@media (prefers-reduced-motion:reduce){.cel-santa svg{animation:none}}
 .spinner{color:#fff;text-align:center;padding-top:40vh;font-weight:800;opacity:.8}
 </style>
 </head>
